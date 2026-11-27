@@ -565,8 +565,7 @@ export class Upload implements OnDestroy {
       value = otherActive ? 'nm-shi' : 'nm-uni-str';
     // OneDep and '.nef' extension: assigned chemical shifts ('nm-shi') when any
     // other non-coordinate file is active, otherwise NMR unified data ('nm-uni-nef')
-    if (ext === 'nef' && target === TargetDepsys.onedep && otherActive)
-      value = 'nm-shi'
+    if (ext === 'nef' && target === TargetDepsys.onedep && otherActive) value = 'nm-shi';
     // bmrbdep and '.str' extension indicates 'nm-shi'.
     if (ext === 'str' && target === TargetDepsys.bmrbdep) value = 'nm-shi';
     // bmrbdep and '.pdb' extension indicates topology ('nm-aux-pdb'), not coordinates.
