@@ -1,0 +1,214 @@
+# Changelog
+
+## 1.0.0-rc1 (changes since 0.10.1)
+
+Range: `3f02fe0f` (Bump frontend to 0.10.1) .. the upload-page fix and this changelog. PR #133.
+
+### OneDep with a unified NEF file (`nm-uni-nef`)
+
+- **Fixed the `nmr-nef2str-deposit` configuration.** For NEF input, the deposit report is now passed to
+  NmrDpUtility as `addOutput('report_file_path', …)` instead of `setLog()`. The NMR-STAR path keeps
+  `setLog()`. Before this fix, these runs crashed while generating the conversion report, and content
+  was missing from the download page and the report. (`b1df2c2a`)
+- **The processed NEF is now part of the results.** `nmr-nef2str-deposit` writes the processed NEF to
+  the run's `work/` folder, which is deleted when the flow finishes, so the file was lost. It is now
+  copied to `output/C_<cid>_nmr-data.nef`.
+  - It is recorded as an output file of type `nef` and included in `C_<cid>.zip`. The download page
+    lists it and no longer says "An NMR Exchange Format (NEF) file is not included".
+  - It is published whenever the conversion runs, like the NMR-STAR file.
+  - The NMR-STAR→NEF release step never runs for these sessions, because it needs an NMR-STAR first
+    input source, so the two can't both write the file. (`9a1808ed`)
+
+### PDF conversion report
+
+- **Fixed a crash with `'ec' is undefined`**, first seen on C_8000403. The clustering caption in §1
+  used a variable that was only set when the report believed there was a model. (`8f2d2439`)
+  - "Has a model" now means "a `pdbx` input source is present", as on the download page and in the
+    backend. It used to depend on `output_statistics.model`, which can be null even when coordinates
+    were uploaded. So such reports no longer say "This entry contains no model" or use the
+    "assembly" wording by mistake.
+
+### Upload page: default type for `.nef` files
+
+- **OneDep:** a `.nef` file is guessed as **`nm-shi`** (assigned chemical shifts) when at least one
+  other active file that is not a coordinate file is present. Otherwise it stays `nm-uni-nef`. Files
+  named `*nmr-data-nef*` always stay `nm-uni-nef`. "Active" means the same as for `.str` in 0.10.1.
+  (`93142abe`, `78c5fe8c`)
+- **BMRBdep and Replacing-CS:** a `.nef` file is guessed as `nm-shi` under the same condition.
+  Otherwise it stays `nm-uni-nef`, which Replacing-CS doesn't accept, so there it is left without a
+  type. A `.str` file is `nm-shi` as before. (`78c5fe8c`)
+- **Converted names keep their unified type in every mode.** `*nmr-data*.str` stays `nm-uni-str` and
+  `*nmr-data-nef*` stays `nm-uni-nef`. So in Replacing-CS a `C_<cid>_nmr-data.str` is guessed as the
+  `nm-uni-str` file the mode needs.
+
+### Service logo
+
+- **New PNG logo** `frontend/public/bmrb_extract_logo.png` (1255×501) in the topbar (90px wide) and
+  the README. The old SVG is kept as `frontend/public/bmrb_extract_old_logo.svg`. (`b47fd042`,
+  `98a22adf`)
+- **The PDF report uses the same logo.** `pdf/build.sh` now copies the frontend PNG into the image,
+  and `pdf/report_logo.png` is removed. (`b47fd042`)
+- Removed the commented-out `logo_2.png` placeholder in the topbar. (`0a86f58b`)
+
+### Frontend (0.10.1 -> 1.0.0-rc1)
+
+- The `.nef` defaults and the new logo described above (`page.upload.ts`, `app.topbar.html`).
+  (`ea248c14`)
+
+### To do at each production site
+
+1. Re-run `./config.sh` to pick up version 1.0.0-rc1.
+2. Run `./pdf/build.sh` to rebuild the PDF-report image with the template fix and the new logo.
+3. Redeploy the flows so the `process_session` changes take effect:
+   `docker compose exec prefect-worker sh -c "cd /flows && prefect deploy --all"`
+4. Run `./reload_wfe.sh` to put frontend 1.0.0-rc1 live.
+
+There are no schema or backend changes.
+
+## 0.10.1 (changes since 0.10.0)
+
+Range: `6d2b45c3` (Bump frontend to 0.10.0) .. `c4037ee3`, plus the upload-page change and version bump
+committed with this release. PRs #128, #129, #130, #131.
+
+### Upload page: default type for `.str` files in OneDep mode
+
+- **A `.str` file now gets a default type in OneDep mode.** Before, a plain `.str` file such as
+  `shifts.str` got none; only names like `*nmr-data*.str` were guessed (as `nm-uni-str`).
+  - If at least one other active file that is not a coordinate file (`co-pdb` / `co-cif`) is present, the
+    default is **`nm-shi`** (assigned chemical shifts). Otherwise it is `nm-uni-str` (NMR unified data).
+  - "Active" means selected files already in the table plus every other file chosen in the same upload,
+    other `.str` files and files with no recognised type included. So two `.str` files chosen together
+    both become `nm-shi`.
+  - Converted files named `*nmr-data-str*`, `*nmr-data.str` or `*nmr_data.str` always stay `nm-uni-str`.
+  - The type is guessed once, at upload. Selecting or unselecting files later doesn't change it.
+  - BMRBdep (`.str` is always `nm-shi`) and Replacing-CS behave as before.
+
+### Help-desk attachment errors no longer echo exception text
+
+- **Fixes code-scanning alerts 15-18 ("information exposure through an exception")** in
+  `backend/app/features/auth.py`. (`edfec711`, `e539b619`, `39d87ef7`, `7de62a4b`, `83e0f2ab`)
+  - A rejected attachment name returns `invalid attachment '<filename>'` without the validator's
+    message.
+  - An oversized attachment returns 413 `attachment exceeds the permitted size`.
+  - Any other attachment failure returns 400 `invalid attachment`.
+
+### Frontend (0.10.0 -> 0.10.1)
+
+- The OneDep `.str` default described above (`frontend/src/app/pages/page.upload.ts`).
+
+### To do at each production site
+
+1. Re-run `./config.sh` to pick up version 0.10.1, then `./reload_wfe.sh` to rebuild the frontend.
+2. Nothing else is needed. The backend change takes effect on the next request (`./backend/app` is
+   bind-mounted), and there are no schema or flow changes.
+
+## 0.10.0 (changes since 0.9.0)
+
+Range: `60aaa1b6` (Bump frontend to 0.9.0) .. `6d2b45c3` (Bump frontend to 0.10.0). PR #120.
+3 commits. 17 files changed: 856 lines added, 35 removed.
+
+### Help-desk file attachments
+
+- **Users and annotators can attach files** to a help-desk inquiry or reply. The limits are up to 3
+  files per message and 10 MB each, and only these suffixes are allowed: `.txt .log .csv .json .pdf .png
+  .jpg .jpeg .str .nef .star .cif .mmcif .pdb .mr .tbl .zip .gz .tgz .tar`. The server enforces these
+  limits; the page checks them early only to give quicker feedback. (`53f22bd8`)
+- **Storage:** `<WORKSPACE_BASE_PATH>/.helpdesk/<conversion_id>/<message>/<n>_<name>`. This is outside
+  both the git upload archive and the per-conversion workspace, so conversion runs never see the files
+  and the cross-site exchange never copies them (it doesn't copy help-desk messages either).
+- **Access:** the new `GET /api/help/attachment` is the only way to fetch a file, and only the help desk
+  page uses it.
+  - It needs a signed-in browser. The `?token=` link doesn't work for attachments.
+  - The session owner and TOTP-verified annotators can download; annotator downloads are recorded in
+    `admin_access_audit`.
+  - Files are always downloaded, never shown in the browser.
+- **Mail:** inquiry and reply mails list attachments by name and size only, plus a link to `/help`.
+  No file and no download link is ever in the mail.
+- **Expiry:** each attachment expires `HELP_ATTACHMENT_VALIDITY_IN_DAYS` (default 30) days after upload,
+  and never later than its session.
+  - After that the API returns 410.
+  - The nightly `cleanup-sessions` flow deletes the file but keeps its row (`expired_at` is set), so the
+    thread still shows the name as "expired". The admin summary mail counts these files.
+  - When a whole session expires, its attachments are removed with it.
+
+### Database
+
+- **New `help_attachment` table.** It has a foreign key to `communication` with `ON DELETE CASCADE`,
+  plus a partial index on `expires_at` for files not yet expired. It has also been added to
+  `reset-service.sql.template`.
+- **Script for live databases:** `postgres/add_help_attachment.sh` creates the table and the index. It's
+  safe to run more than once.
+
+### Configuration
+
+- **New `HELP_ATTACHMENT_VALIDITY_IN_DAYS`** (default 30) in `.env.template` and
+  `site_config.py.template`. If an older `.env` lacks it, the code falls back to 30 days.
+
+### Frontend (0.9.0 -> 0.10.0)
+
+- **Help desk page:** an "Attach files" picker under the inquiry form and under each annotator reply box.
+  Each message lists its attachments as download buttons showing name, size and expiry date; expired
+  ones are greyed out. Server errors, such as a rejected file type or size, are now shown in the form.
+  (`53f22bd8`)
+- **Topbar:** the logo is narrowed from 140px to 125px. (`267d8068`)
+
+### To do at each production site
+
+1. Re-run `./config.sh` to regenerate `init.sql` and `site_config.py`. This adds
+   `HELP_ATTACHMENT_VALIDITY_IN_DAYS` and picks up version 0.10.0.
+2. Run `postgres/add_help_attachment.sh` to add the `help_attachment` table. Until it has run, sending a
+   message with an attachment fails. Messages without attachments are unaffected.
+3. Redeploy the flows so `cleanup-sessions` starts purging expired attachments:
+   `docker compose exec prefect-worker sh -c "cd /flows && prefect deploy --all"`
+4. Run `./reload_wfe.sh` to put frontend 0.10.0 live.
+
+The backend changes need no restart: `backend/app` is bind-mounted into the container.
+
+## 0.9.0 (changes since 0.8.10)
+
+Range: `c892ff69` (Bump frontend to 0.8.10) .. `60aaa1b6` (Bump frontend to 0.9.0).
+10 commits, including the 0.8.11 bump in the middle. 11 files changed: 109 lines added, 25 removed.
+
+### Upload file types
+
+- **New `nm-shi-dia`** (assigned chemical shifts, DIANA format). The `nm-res-cya` label now reads
+  "CYANA/DIANA format." (`99ff9fb3`)
+- **Script for live databases:** `postgres/alter_upload_file_type.sh` adds `nm-shi-dia`. Because
+  PostgreSQL can't drop an enum value, it also rebuilds `upload_file_type` without the two removed
+  values. Before that, it moves any existing rows over: `nm-shi-vie` -> `nm-shi-pip` and
+  `nm-csp-vie` -> `nm-csp-pip`. It's safe to run more than once. (`636f2e37`, `abfcd394`)
+
+### Backend fix
+
+- **500 error on `/api/nmr_validation`:** NmrDpUtility sometimes writes the syntax-error marker with
+  extra wording, e.g. `[Syntax error as a TOPSPIN spectral peak list file]`. The code only matched the
+  exact `[Syntax error]` text, so the call crashed and the summary page showed "NMR data validation is
+  not available." It now matches the start of the marker and falls back to plain escaped text.
+  (`bc33fdfb`)
+
+### Prefect flow (`process_session.py`)
+
+- **Step 2 is skipped when step 1 writes no NMR-STAR.** This covers the bmrbdep, repl_cs and OneDep
+  two-step drivers. When step 1 hits a blocking error (e.g. an NMR-STAR V2 file uploaded as V3), it
+  writes nothing and step 2 used to crash in `setSource()`. The driver now exits cleanly, and the run
+  is still marked failed.
+- **The failed run now points at step 1's report** when the final report was never written, so the
+  summary page shows the user-facing errors instead of "not available." (`ccfa3218`)
+
+### Frontend (0.8.11 -> 0.9.0)
+
+- **Processing dialog:** in bmrbdep mode with no coordinate file selected, the coordinate conversion
+  row is hidden. Previously it showed an empty "Show log file" section. (`b0142be2`)
+- **Upload page:** in bmrbdep mode, `.pdb` files now default to `nm-aux-pdb` (topology). Other targets
+  still default to `co-pdb`. (`783e0f09`)
+
+### To do at each production site
+
+1. Run `postgres/alter_upload_file_type.sh` so the database matches the new enum (adds `nm-shi-dia`,
+   drops the two NMRVIEW values).
+2. Redeploy the flows so the `process_session` fix takes effect:
+   `docker compose exec prefect-worker sh -c "cd /flows && prefect deploy --all"`
+3. Run `./reload_wfe.sh` to put frontend 0.9.0 live.
+
+The backend fix needs no action: `backend/app` is bind-mounted into the container, so it takes effect
+on the next request.
