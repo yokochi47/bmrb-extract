@@ -535,9 +535,10 @@ export class Upload implements OnDestroy {
       lower.endsWith('nmr_data.str') ||
       lower.endsWith('nmr-data.cif') ||
       lower.endsWith('nmr_data.cif');
+    const isNmrDataNef = lower.includes('nmr-data-nef');
     // Converted NMR unified data files carry the format in the file name; this
     // takes precedence over the extension (e.g. a renamed file).
-    if (lower.includes('nmr-data-nef')) value = 'nm-uni-nef';
+    if (isNmrDataNef) value = 'nm-uni-nef';
     else if (isNmrDataStr) value = 'nm-uni-str';
     else if (lower.includes('_model') && lower.includes('.cif.')) value = 'co-cif';
     else if (lower.includes('_model') && lower.includes('.pdb.')) value = 'co-pdb';
@@ -563,8 +564,17 @@ export class Upload implements OnDestroy {
     // 'nmr-data' names stay 'nm-uni-str'.
     if (ext === 'str' && target === TargetDepsys.onedep && !isNmrDataStr)
       value = otherActive ? 'nm-shi' : 'nm-uni-str';
-    // bmrbdep and '.str' extension indicates 'nm-shi'.
-    if (ext === 'str' && target === TargetDepsys.bmrbdep) value = 'nm-shi';
+    // OneDep and '.nef' extension: assigned chemical shifts ('nm-shi') when any
+    // other non-coordinate file is active, otherwise NMR unified data ('nm-uni-nef')
+    if (ext === 'nef' && target === TargetDepsys.onedep && !isNmrDataNef && otherActive)
+      value = 'nm-shi';
+    // non-OneDep (bmrbdep or repl_cs): '.str' indicates 'nm-shi'; '.nef' indicates 'nm-shi'
+    // when any other non-coordinate file is active. Converted 'nmr-data' names keep their
+    // unified type ('nm-uni-str' / 'nm-uni-nef').
+    if (target !== TargetDepsys.onedep) {
+      if (ext === 'str' && !isNmrDataStr) value = 'nm-shi';
+      if (ext === 'nef' && !isNmrDataNef && otherActive) value = 'nm-shi';
+    }
     // bmrbdep and '.pdb' extension indicates topology ('nm-aux-pdb'), not coordinates.
     if (ext === 'pdb' && target === TargetDepsys.bmrbdep) value = 'nm-aux-pdb';
     if (!value) return null;

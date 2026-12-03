@@ -238,8 +238,9 @@ async def _update_session_status(token: str, status: SessionStatusCode) -> None:
 
 # Converted result files produced in the run's output/ dir, mapped to their
 # output_file_type. The converted coordinate (pdbx) exists only for OneDep /
-# repl_cs (bmrbdep is optional); the NEF is optional (NEF-release step). Names
-# mirror coordinate_conversion / nmr_data_conversion / _generate_nef_release.
+# repl_cs (bmrbdep is optional); the NEF is optional (the processed NEF of a OneDep
+# unified-NEF run, or the NEF-release step). Names mirror coordinate_conversion /
+# nmr_data_conversion / _generate_nef_release.
 _OUTPUT_FILE_SPECS = (
     ('C_{cid}_model.cif', 'pdbx'),
     ('C_{cid}_nmr-data.str', 'nmr-star'),
@@ -436,9 +437,13 @@ def _nmr_driver_script(
         deposit_out = (
             "u.setDestination(NEXT_SRC)\n"
             "u.addOutput(name='nmr-star_file_path', value=OUT_STR, type='file')\n"
+            "u.addOutput(name='report_file_path', value=DEP_LOG, type='file')\n"
         )
     else:
-        deposit_out = "u.setDestination(OUT_STR)\n"
+        deposit_out = (
+            "u.setDestination(OUT_STR)\n"
+            "u.setLog(DEP_LOG)\n"
+        )
     return (
         "import sys\n"
         "from nmr.NmrDpUtility import NmrDpUtility\n"
@@ -464,10 +469,9 @@ def _nmr_driver_script(
         "u.setSource(SRC)\n"
         f"{common_inputs}"
         "u.addInput(name='report_file_path', value=CONS_LOG, type='file')\n"
-        "u.setLog(DEP_LOG)\n"
-        "u.setVerbose(True)\n"
         f"{deposit_out}"
         "u.addOutput(name='leave_intl_note', value=False, type='param')\n"
+        "u.setVerbose(True)\n"
         f"u.op({op_deposit!r})\n"
     )
 
@@ -1053,6 +1057,9 @@ def nmr_data_conversion(
     deposit_log = log_d / f'C_{conversion_id}_nmr-data-str_deposit.json'
     out_str = out_dir / f'C_{conversion_id}_nmr-data.str'
     entry_id = f'C_{conversion_id}'
+    # NEF processed by nmr-nef2str-deposit (OneDep, nm-uni-nef source only); it is
+    # written to work/ and published to output/ as the run's NEF result below.
+    processed_nef = None
 
     # OneDep / repl_cs validate against coordinates; bmrbdep has none.
     if target in ('onedep', 'repl_cs') and not model_cif.exists():
@@ -1151,6 +1158,8 @@ def nmr_data_conversion(
             out_str=str(out_str), next_src=str(next_src), entry_id=entry_id,
             work_dir=str(work_d), cache_dir=str(cache_d),
         )
+        if is_nef:
+            processed_nef = next_src
     else:
         # OneDep separated: merge chemical shifts + restraints/topology/peaks, then deposit.
         nmr_log = deposit_log
@@ -1178,6 +1187,19 @@ def nmr_data_conversion(
         conversion_id, run_number, workspace_base, work_d, driver_text, out_str, nmr_log,
         report_path, onedep_combined,
     )
+
+    # OneDep with a unified NEF source: nmr-nef2str-deposit also emits the processed
+    # NEF (into work/, which the flow deletes). Publish it to output/ under the NEF
+    # result name so it is harvested as output_file_type 'nef' and bundled in the
+    # download zip. The NEF-release step never applies here (its eligibility needs an
+    # NMR-STAR first input source), so the two cannot both write this file.
+    if ok and processed_nef is not None:
+        if processed_nef.is_file() and processed_nef.stat().st_size > 0:
+            out_nef = out_dir / f'C_{conversion_id}_nmr-data.nef'
+            shutil.copyfile(processed_nef, out_nef)
+            print(f'[{conversion_id}] processed NEF -> {out_nef.name}')
+        else:
+            print(f'[{conversion_id}] processed NEF not produced ({processed_nef.name})')
 
     # NEF release applies to OneDep (combined OR separated) and repl_cs — any run
     # that produces a coordinate + NMR-STAR deposition. When that NMR-STAR is clean

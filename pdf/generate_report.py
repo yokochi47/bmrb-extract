@@ -882,7 +882,13 @@ def main() -> int:
     stats = output_statistics(report)
     ensemble = ensemble_composition(report)
 
-    has_model = stats.get('model') is not None
+    # A coordinate file is present when the report lists a pdbx input source
+    # (mirrors the backend _bookkeeping_by_sf and the download page); the
+    # output_statistics.model block may be null even then.
+    has_model = any(
+        isinstance(src, dict) and src.get('file_type') == 'pdbx'
+        for src in (report.get('information', {}) or {}).get('input_sources', []) or []
+    )
 
     specs = build_chart_inputs(stats, ensemble)
     cs_specs, cs_by_sf = build_chem_shift_charts(stats, has_model)
