@@ -241,8 +241,8 @@
 {#- ===================================================== 1. Ensemble comp. -#}
 <section class="report-section">
   <h2>1. Ensemble composition analysis</h2>
-  {%- if has_model %}
   {%- set ec = ensemble_caption %}
+  {%- if has_model %}
   <p class="caption">This entry contains <strong>{{ ec.total }}</strong> models. Model
   <strong>{{ ec.medoid }}</strong> is the overall representative, medoid model (most similar to
   other models). The following residues, identified as clearly defined regions, will be considered
