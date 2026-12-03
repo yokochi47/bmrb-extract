@@ -568,8 +568,13 @@ export class Upload implements OnDestroy {
     // other non-coordinate file is active, otherwise NMR unified data ('nm-uni-nef')
     if (ext === 'nef' && target === TargetDepsys.onedep && !isNmrDataNef && otherActive)
       value = 'nm-shi';
-    // non-OneDep (bmrbdep or replecs) and '.str' or '.nef' extension indicates 'nm-shi'.
-    if ((ext === 'str' || ext === 'nef') && target !== TargetDepsys.onedep) value = 'nm-shi';
+    // non-OneDep (bmrbdep or repl_cs): '.str' indicates 'nm-shi'; '.nef' indicates 'nm-shi'
+    // when any other non-coordinate file is active. Converted 'nmr-data' names keep their
+    // unified type ('nm-uni-str' / 'nm-uni-nef').
+    if (target !== TargetDepsys.onedep) {
+      if (ext === 'str' && !isNmrDataStr) value = 'nm-shi';
+      if (ext === 'nef' && !isNmrDataNef && otherActive) value = 'nm-shi';
+    }
     // bmrbdep and '.pdb' extension indicates topology ('nm-aux-pdb'), not coordinates.
     if (ext === 'pdb' && target === TargetDepsys.bmrbdep) value = 'nm-aux-pdb';
     if (!value) return null;
