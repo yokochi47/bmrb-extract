@@ -437,9 +437,13 @@ def _nmr_driver_script(
         deposit_out = (
             "u.setDestination(NEXT_SRC)\n"
             "u.addOutput(name='nmr-star_file_path', value=OUT_STR, type='file')\n"
+            "u.addOutput(name='report_file_path', value=DEP_LOG, type='file')\n"
         )
     else:
-        deposit_out = "u.setDestination(OUT_STR)\n"
+        deposit_out = (
+            "u.setDestination(OUT_STR)\n"
+            "u.setLog(DEP_LOG)\n"
+        )
     return (
         "import sys\n"
         "from nmr.NmrDpUtility import NmrDpUtility\n"
@@ -465,10 +469,9 @@ def _nmr_driver_script(
         "u.setSource(SRC)\n"
         f"{common_inputs}"
         "u.addInput(name='report_file_path', value=CONS_LOG, type='file')\n"
-        "u.setLog(DEP_LOG)\n"
-        "u.setVerbose(True)\n"
         f"{deposit_out}"
         "u.addOutput(name='leave_intl_note', value=False, type='param')\n"
+        "u.setVerbose(True)\n"
         f"u.op({op_deposit!r})\n"
     )
 
