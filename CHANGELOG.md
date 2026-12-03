@@ -46,14 +46,17 @@ Range: `3f02fe0f` (Bump frontend to 0.10.1) .. the upload-page fix and this chan
 - **New PNG logo** `frontend/public/bmrb_extract_logo.png` (1255×501) in the topbar (90px wide) and
   the README. The old SVG is kept as `frontend/public/bmrb_extract_old_logo.svg`. (`b47fd042`,
   `98a22adf`)
+- **The info page shows the logo** in the upper-right corner of its main card (160px wide), floated so
+  the "Welcome to bmrb_extract" heading stays where it was and the text wraps around it. It is hidden
+  on screens narrower than 640px. (`3e00e278`)
 - **The PDF report uses the same logo.** `pdf/build.sh` now copies the frontend PNG into the image,
   and `pdf/report_logo.png` is removed. (`b47fd042`)
 - Removed the commented-out `logo_2.png` placeholder in the topbar. (`0a86f58b`)
 
 ### Frontend (0.10.1 -> 1.0.0-rc1)
 
-- The `.nef` defaults and the new logo described above (`page.upload.ts`, `app.topbar.html`).
-  (`ea248c14`)
+- The `.nef` defaults and the new logo described above (`page.upload.ts`, `app.topbar.html`,
+  `page.info.html`). (`ea248c14`)
 
 ### To do at each production site
 
