@@ -27,7 +27,8 @@ cp "$src" src/report-charts.ts
 # Stage the service icon (used on the title page and page footer) — a PNG so it
 # rasterizes into the PDF without any SVG-feature limitations.
 mkdir -p assets
-cp report_logo.png assets/report_logo.png
+rm -f assets/report_logo.png
+cp ../frontend/public/bmrb_extract_logo.png assets/report_logo.png
 
 echo "Building $image ..."
 docker build -t "$image" .
