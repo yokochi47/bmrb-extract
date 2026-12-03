@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://bmrb-extract.pdbj.org"><img src="frontend/public/bmrb_extract_logo.png" width="300" height="140" alt="bmrb_extract"/></a>
+  <a href="https://bmrb-extract.pdbj.org"><img src="frontend/public/bmrb_extract_logo.png" width="300" alt="bmrb_extract"/></a>
 </p>
 
 **bmrb_extract** is an NMR data conversion service that simplifies data deposition to PDB (via OneDep) and BMRB (via BMRBdep) by creating a single NMR data file from various software-native formats. The service is designed to be hosted by [BMRB](https://bmrb.io) and [BMRBj](https://bmrbj.pdbj.org).
