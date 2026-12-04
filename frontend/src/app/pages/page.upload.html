@@ -544,13 +544,21 @@
 
   <ng-template pTemplate="footer">
     @if (progressDone()) {
-      <p-button
-        label="Proceed to upload summary"
-        icon="pi pi-check-square"
-        severity="success"
-        [disabled]="previousStatus() !== 'success'"
-        (click)="proceedToSummary()"
-      />
+      @if (previousStatus() === 'success') {
+        <p-button
+          label="Proceed to upload summary"
+          icon="pi pi-check-square"
+          severity="success"
+          (click)="proceedToSummary()"
+        />
+      } @else {
+        <p-button
+          label="See upload summary for blocker details"
+          icon="pi pi-exclamation-triangle"
+          severity="danger"
+          (click)="proceedToSummary()"
+        />
+      }
       <p-button label="Close" (click)="closeProgress()" />
     } @else {
       <span class="text-sm text-surface-500"
