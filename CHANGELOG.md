@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.0.0-rc2 (changes since 1.0.0-rc1)
+
+Range: `3343b323` .. `df42e70f`, plus this version bump and changelog.
+
+### Processing dialog
+
+- **No longer stuck on "Processing…" after a file is edited following a run.** First seen on
+  C_8000409. Changing a file's type or selection after a run (`PATCH`/`POST /api/upload`) puts the
+  session back to `uploading`. `GET /api/progress` only reported `done` when the session was
+  `completed`/`failed`, so reopening the dialog from the banner polled forever. After a reload, the
+  banner also said "A conversion is in progress". `done` now only requires that the session is not
+  `processing`. The finished tasks are still not reported as done while their outputs are being
+  registered. (`df42e70f`)
+- **When a run fails, the footer offers "See upload summary for blocker details"** instead of a
+  disabled "Proceed to upload summary" button. (`21eaafde`)
+
+### Info page
+
+- "Steps for NMR data conversion" is now a numbered list. (`3343b323`)
+
+### Frontend (1.0.0-rc1 -> 1.0.0-rc2)
+
+- The dialog footer and info-page changes above (`page.upload.html`, `page.info.html`).
+
+### To do at each production site
+
+1. Re-run `./config.sh` to pick up version 1.0.0-rc2.
+2. Run `./reload_wfe.sh` to put frontend 1.0.0-rc2 live.
+
+The backend fix takes effect without a restart, because `./backend/app` is bind-mounted. There are no
+schema, flow or PDF-report changes.
+
 ## 1.0.0-rc1 (changes since 0.10.1)
 
 Range: `3f02fe0f` (Bump frontend to 0.10.1) .. the upload-page fix and this changelog. PR #133.

@@ -368,10 +368,13 @@ async def get_progress():
         # NMR outputs are already registered — otherwise /api/coordinate and
         # /api/coordinate_validation race the harvest and return 404 / "not
         # available" on the summary page's first (and, for validation, only) load.
+        # Gate on "not processing" rather than "completed/failed": an upload edit
+        # after the run (POST/PATCH /api/upload) resets the status to 'uploading'
+        # without reopening the run, and the dialog must still see it as finished.
         done = (
             bool(tasks)
             and all(t['status'] in ('completed', 'failed') for t in tasks)
-            and session_row.status in (SessionStatusCode.completed, SessionStatusCode.failed)
+            and session_row.status != SessionStatusCode.processing
         )
         return {
             'conversion_id': conversion_id,
