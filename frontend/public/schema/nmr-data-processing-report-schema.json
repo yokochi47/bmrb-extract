@@ -6479,6 +6479,9 @@
         "unsupported_mr_data": {
           "$ref": "#/definitions/common_message"
         },
+        "merged_mr_data_after_parsing": {
+          "$ref": "#/definitions/common_message"
+        },
         "conflicted_peak_list": {
           "$ref": "#/definitions/common_message"
         },
