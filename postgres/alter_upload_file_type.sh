@@ -2,7 +2,7 @@
 # Bring upload_file_type on a live database in line with init-service.sql.template
 # (idempotent). init.sql only runs on a fresh volume, so live sites need this by hand.
 #
-#  1. Add values introduced after the initial schema ('nm-shi-dia').
+#  1. Add values introduced after the initial schema ('nm-shi-dia', 'nm-res-st2').
 #  2. Drop the mistakenly added 'nm-shi-vie' / 'nm-csp-vie' if present. PostgreSQL
 #     cannot drop an enum value, so the type is rebuilt without them; rows that
 #     still carry one are first remapped ('nm-shi-vie' -> 'nm-shi-pip',
@@ -24,6 +24,7 @@ source .env
 docker exec -i bmrb-extract-postgres \
   psql -v ON_ERROR_STOP=1 -U "${POSTGRES_USER}" -d "${POSTGRES_SERVICE_DB}" <<'SQL'
 ALTER TYPE upload_file_type ADD VALUE IF NOT EXISTS 'nm-shi-dia' BEFORE 'nm-shi-gar';
+ALTER TYPE upload_file_type ADD VALUE IF NOT EXISTS 'nm-res-st2' BEFORE 'nm-res-syb';
 SQL
 
 docker exec -i bmrb-extract-postgres \
@@ -65,6 +66,6 @@ COMMIT;
 
 SELECT enumlabel FROM pg_enum
  WHERE enumtypid = 'upload_file_type'::regtype
-   AND enumlabel ~ '^nm-(shi|csp)-(vie|dia|pip)$'
+   AND enumlabel ~ '^nm-((shi|csp)-(vie|dia|pip)|res-(sch|st2|syb))$'
  ORDER BY enumsortorder;
 SQL

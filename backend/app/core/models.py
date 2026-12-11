@@ -105,6 +105,7 @@ class UploadFileType(str, Enum):
     nm_res_ros = 'nm-res-ros'
     nm_res_sax = 'nm-res-sax'
     nm_res_sch = 'nm-res-sch'
+    nm_res_st2 = 'nm-res-st2'
     nm_res_syb = 'nm-res-syb'
     nm_res_xpl = 'nm-res-xpl'
     nm_shi = 'nm-shi'

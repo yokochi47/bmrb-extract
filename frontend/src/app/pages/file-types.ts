@@ -21,7 +21,7 @@ export const FILE_TYPE_OPTIONS: readonly FileTypeOption[] = [
   { label: 'Assigned chemical shifts (OLIVIA format)', value: 'nm-shi-oli' },
   { label: 'Assigned chemical shifts (PIPP format)', value: 'nm-shi-pip' },
   { label: 'Assigned chemical shifts (PPM/CAMRA format)', value: 'nm-shi-ppm' },
-  { label: 'Assigned chemical shifts (NMR-STAR V2, seq+cs loop)', value: 'nm-shi-st2' },
+  { label: 'Assigned chemical shifts (NMR-STAR V2 format)', value: 'nm-shi-st2' },
   { label: 'Assigned chemical shifts (XEASY format, aka. prot)', value: 'nm-shi-xea' },
   {
     label:
@@ -35,7 +35,7 @@ export const FILE_TYPE_OPTIONS: readonly FileTypeOption[] = [
   { label: 'Perturbed chemical shifts (OLIVIA format)', value: 'nm-csp-oli' },
   { label: 'Perturbed chemical shifts (PIPP format)', value: 'nm-csp-pip' },
   { label: 'Perturbed chemical shifts (PPM/CAMRA format)', value: 'nm-csp-ppm' },
-  { label: 'Perturbed chemical shifts (NMR-STAR V2 format, seq+cs loop)', value: 'nm-csp-st2' },
+  { label: 'Perturbed chemical shifts (NMR-STAR V2 format)', value: 'nm-csp-st2' },
   { label: 'Perturbed chemical shifts (XEASY format, aka. prot)', value: 'nm-csp-xea' },
   {
     label:
@@ -64,6 +64,7 @@ export const FILE_TYPE_OPTIONS: readonly FileTypeOption[] = [
     value: 'nm-res-sax',
   },
   { label: 'NMR restraints (Schrödinger/ASL format)', value: 'nm-res-sch' },
+  { label: 'NMR restraints (NMR-STAR V2 format)', value: 'nm-res-st2' },
   { label: 'NMR restraints (SYBYL format)', value: 'nm-res-syb' },
   { label: 'NMR restraints (XPLOR-NIH format)', value: 'nm-res-xpl' },
   { label: 'NMR restraints (other plain text format)', value: 'nm-res-oth' },
