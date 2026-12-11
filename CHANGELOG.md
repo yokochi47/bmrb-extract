@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.0.0-rc3 (changes since 1.0.0-rc2)
+
+Range: `9d86ccbd` .. `bcedece6`, plus this version bump and changelog.
+
+### New upload file type `nm-res-st2`
+
+- **NMR restraints (NMR-STAR V2 format)** can now be uploaded for OneDep deposition. These are
+  NMR-STAR V2.1 restraint files (`distance_constraints` saveframes), which py-wwpdb_utils_nmr
+  supports from 5.5.0. The flow sends them to NmrDpUtility as atypical restraint files with their
+  type unchanged. The value is added to the `upload_file_type` enum (ordered `nm-res-sch` <
+  `nm-res-st2` < `nm-res-syb`), the ORM enum, the frontend file-type catalogue, the PDF report
+  labels and the served report JSON schema. (`bcedece6`)
+- The `nm-shi-st2` / `nm-csp-st2` labels drop ", seq+cs loop" and now read "(NMR-STAR V2 format)".
+  (`bcedece6`)
+
+### Report JSON schema
+
+- `nmr-data-processing-report-schema.json`, offered on the download page, is updated for the v5
+  report, including `nm-res-st2`. (`9d86ccbd`, `bcedece6`)
+
+### Frontend (1.0.0-rc2 -> 1.0.0-rc3)
+
+- The new file type and relabelled types in `file-types.ts`, and the updated report schema.
+
+### To do at each production site
+
+1. Run `./postgres/alter_upload_file_type.sh` to add `nm-res-st2` to the live `upload_file_type`
+   enum (idempotent).
+2. Check that the Swarm `py-wwpdb_utils_nmr` image is 5.5.0 or later.
+3. Run `./pdf/build.sh` to rebuild the PDF-report image with the new labels.
+4. Re-run `./config.sh` to pick up version 1.0.0-rc3.
+5. Run `./reload_wfe.sh` to put frontend 1.0.0-rc3 live.
+
+The `models.py` change takes effect without a restart, because `./backend/app` is bind-mounted.
+There are no flow changes, so no redeploy is needed.
+
 ## 1.0.0-rc2 (changes since 1.0.0-rc1)
 
 Range: `3343b323` .. `df42e70f`, plus this version bump and changelog.
