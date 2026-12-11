@@ -97,7 +97,7 @@ CREATE TYPE upload_file_type AS ENUM (
     'nm-res-amb', 'nm-res-ari', 'nm-res-arx', 'nm-res-bar', 'nm-res-bio',
     'nm-res-cha', 'nm-res-cns', 'nm-res-cya', 'nm-res-dyn', 'nm-res-gro',
     'nm-res-isd', 'nm-res-noa', 'nm-res-oth', 'nm-res-ros', 'nm-res-sax',
-    'nm-res-sch', 'nm-res-syb', 'nm-res-xpl',
+    'nm-res-sch', 'nm-res-st2', 'nm-res-syb', 'nm-res-xpl',
     'nm-uni-nef', 'nm-uni-str'
     --
     -- See also https://github.com/wwPDB/py-wwpdb_utils_nmr/blob/master/wwpdb/utils/nmr/README.md
