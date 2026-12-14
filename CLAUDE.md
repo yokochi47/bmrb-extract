@@ -137,6 +137,8 @@ Flows live in `prefect/flows/core/`; `prefect/flows/prefect.yaml` declares four 
 ### PDF / HTML report
 `pdf/` builds the `bmrb-extract-pdf-report:local` image (`./pdf/build.sh`), which `process_session` invokes via `docker run`. `generate_report.py` reads the last NMR data-processing JSON report plus a small `provenance.json` the flow assembles from the DB — the container never touches the database — builds `chart_inputs.json`, shells out to `render_charts.mjs` for per-chart SVGs, and renders `templates/report.html` (Jinja2) to A4 PDF via WeasyPrint.
 
+Sections 10 (model warnings) and 11 (NMR data warnings) list the groups the summary page makes the user acknowledge (geometry-outlier metrics; NMR warnings of level ≥ 1; errors excluded), capped at 30 rows per group. The flow computes them with `core/validation.py` — the same parsers behind `GET /api/coordinate_validation` / `GET /api/nmr_validation` — and passes them as `warnings.json` (`--warnings`), so the PDF and the summary page cannot drift apart.
+
 `pdf/build.sh` stages `frontend/src/app/pages/report-charts.ts` into the build context so esbuild can bundle it as `vendor/report-charts.mjs`. The PDF charts are therefore *the same code* as the on-screen ones: `report-charts.ts` must stay free of Angular and DOM dependencies, and editing it changes both the SPA and the PDF.
 
 ### Frontend (`frontend/src/`)

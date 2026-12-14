@@ -762,6 +762,44 @@ def build_chem_shift_sections(stats: dict, sf_charts: dict, has_model: bool) -> 
     return sections
 
 
+# Per-group row cap for Sections 10 / 11 (warning lists can run to thousands of
+# items; the full list stays in the JSON report / converted coordinate file).
+_WARNING_ROW_CAP = 30
+_COORD_UPLOAD_TYPES = ('co-cif', 'co-pdb')
+
+
+def build_warning_sections(warnings: dict | None, input_files: list, report_name: str,
+                           public_id: str) -> dict:
+    """Sections 10 (model warnings) / 11 (NMR data warnings): the issue groups the
+    summary page asks the user to acknowledge, errors excluded. `warnings` is the
+    flow's warnings.json (core.validation.acknowledgeable_warnings); None when it
+    was not supplied. Each group keeps its full `count` and at most
+    _WARNING_ROW_CAP rows."""
+    cap = _WARNING_ROW_CAP
+
+    def capped(groups):
+        out = []
+        for g in groups or []:
+            rows = g.get('rows') or []
+            out.append({**g, 'rows': rows[:cap], 'total': g.get('count', len(rows))})
+        return out
+
+    available = warnings is not None
+    model = (warnings or {}).get('model')
+    return {
+        'available': available,
+        'has_coord_upload': any(
+            (f or {}).get('file_type') in _COORD_UPLOAD_TYPES for f in input_files or []
+        ),
+        'model_available': model is not None,
+        'model': capped(model),
+        'nmr': capped((warnings or {}).get('nmr')),
+        'row_cap': cap,
+        'report_name': report_name,
+        'model_file_name': f'{public_id}_model.cif' if public_id else 'the converted coordinate file',
+    }
+
+
 def render_charts(specs: list, work_dir: Path) -> dict:
     """Run the Node SSR renderer; return {id: svg_markup} for charts that
     produced an SVG (null entries — no data — are dropped)."""
@@ -864,6 +902,7 @@ def main() -> int:
     ap.add_argument('--out', required=True, help='output PDF path')
     ap.add_argument('--provenance', help='provenance JSON (input files, depsys, …)')
     ap.add_argument('--work-dir', help='scratch dir for chart_inputs/SVGs (default: alongside --out)')
+    ap.add_argument('--warnings', help='warnings JSON for Sections 10/11 (model + NMR warnings)')
     args = ap.parse_args()
 
     report_path = Path(args.report)
@@ -874,6 +913,9 @@ def main() -> int:
     provenance = {}
     if args.provenance and Path(args.provenance).is_file():
         provenance = json.loads(Path(args.provenance).read_text(encoding='utf-8'))
+    warnings = None
+    if args.warnings and Path(args.warnings).is_file():
+        warnings = json.loads(Path(args.warnings).read_text(encoding='utf-8'))
 
     from jinja2 import Environment, FileSystemLoader, select_autoescape
     from markupsafe import Markup
@@ -909,6 +951,8 @@ def main() -> int:
     ctx['r'] = build_restraint_sections(stats)
     ctx['rdc_per_residue'] = rdc_per_residue
     ctx['rdc_correlations'] = rdc_correlations
+    ctx['w'] = build_warning_sections(warnings, provenance.get('input_files', []) or [],
+                                      report_path.name, ctx['public_id'])
     icon_path = ASSETS_DIR / 'report_logo.png'
     if icon_path.is_file():
         import base64
@@ -924,6 +968,10 @@ def main() -> int:
     # Chart / icon SVGs are trusted markup we generated; mark safe so autoescape
     # inlines them as elements instead of escaping the angle brackets to text.
     env.filters['safe_svg'] = lambda s: Markup(s) if s else ''
+    # NMR warning location/description cells: already HTML-escaped by
+    # core.validation (_nmr_loc / _nmr_describe), which only adds <b>, <br />,
+    # <pre> and &nbsp; around the escaped values.
+    env.filters['safe_html'] = lambda s: Markup(s) if s else ''
     env.filters['restraint_type_label'] = restraint_type_label
     env.filters['pct1'] = lambda v: '' if v is None else f'{v:.1f}'
     env.filters['yesno'] = lambda v: None if v is None else ('Yes' if v else 'No')

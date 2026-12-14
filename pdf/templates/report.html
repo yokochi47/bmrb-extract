@@ -908,3 +908,71 @@
   {%- endif %}
   {%- endif %}
 </section>
+
+{#- Sections 10 / 11: the issue groups the summary page asks the user to
+    acknowledge (errors and level-0 ignorable/corrected warnings excluded).
+    Each group shows at most w.row_cap items; see build_warning_sections. -#}
+<section class="report-section warn-section">
+  <h2>10. Model warnings</h2>
+  {%- if not w.has_coord_upload %}
+  <p class="caption">You have not uploaded a coordinate file (PDBx/mmCIF or PDB format), so no model
+  warnings are reported.</p>
+  {%- elif not w.available or not w.model_available %}
+  <p class="caption">Coordinate validation is not available for this conversion.</p>
+  {%- elif not w.model %}
+  <p class="caption">No geometry issues found.</p>
+  {%- else %}
+  <p class="caption">Geometric outliers found in the converted coordinate file, by validation metric.
+  Each metric was acknowledged on the summary page before the conversion was approved.</p>
+  {%- for m in w.model %}
+  <h3>10.{{ loop.index }} <span class="warn-chip" style="background-color: gold">{{ m.label }} — {{ m.total }}</span></h3>
+  {%- if m.description %}<p class="caption">{{ m.description }}</p>{% endif %}
+  <table class="warn-list">
+    <thead><tr>{% for col in m.columns %}<th>{{ col }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {%- if m.nested %}
+    {%- for row in m.rows %}
+      <tr>{% for cell in row.cells %}<td>{{ cell }}</td>{% endfor %}</tr>
+      {%- if row.atoms %}
+      <tr class="sub"><td colspan="{{ m.columns|length }}"><b>Atoms:</b> {{ row.atoms|join(', ') }}</td></tr>
+      {%- endif %}
+    {%- endfor %}
+    {%- else %}
+    {%- for row in m.rows %}
+      <tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>
+    {%- endfor %}
+    {%- endif %}
+    </tbody>
+  </table>
+  {%- if m.total > w.row_cap %}<p class="caption muted">Showing the first {{ w.row_cap }} of {{ m.total }} items; see the converted coordinate file {{ w.model_file_name }} (pdbx_validate_* categories) for the full list.</p>{% endif %}
+  {%- endfor %}
+  {%- endif %}
+</section>
+
+<section class="report-section warn-section">
+  <h2>11. NMR data warnings</h2>
+  {%- if not w.available %}
+  <p class="caption">NMR data warnings are not available for this conversion.</p>
+  {%- elif not w.nmr %}
+  <p class="caption">No NMR data warnings requiring acknowledgment.</p>
+  {%- else %}
+  <p class="caption">Warnings reported by the NMR data processing, by warning type, most severe first.
+  Each warning type was acknowledged on the summary page before the conversion was approved. Rows in red are
+  active issues.</p>
+  {%- for g in w.nmr %}
+  <h3>11.{{ loop.index }} <span class="warn-chip" style="background-color: {{ g.color }}">Warning: {{ g.title }} — {{ g.total }}</span></h3>
+  <table class="warn-list">
+    <thead><tr><th class="loc">Location</th><th>Description</th></tr></thead>
+    <tbody>
+    {%- for row in g.rows %}
+      <tr{% if row.active %} class="warn"{% endif %}>
+        <td class="pl">{{ row.location|safe_html }}</td>
+        <td class="pl">{{ row.description|safe_html }}</td>
+      </tr>
+    {%- endfor %}
+    </tbody>
+  </table>
+  {%- if g.total > w.row_cap %}<p class="caption muted">Showing the first {{ w.row_cap }} of {{ g.total }} items; see the JSON report file {{ w.report_name }} for the full list.</p>{% endif %}
+  {%- endfor %}
+  {%- endif %}
+</section>
