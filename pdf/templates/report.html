@@ -915,15 +915,16 @@
 <section class="report-section warn-section">
   <h2>10. Model warnings</h2>
   {%- if not w.has_coord_upload %}
-  <p class="caption">You have not uploaded a coordinate file (PDBx/mmCIF or PDB format), so no model
-  warnings are reported.</p>
+  <p class="caption">No warnings regarding the model are reported,
+  as no coordinate file (in PDBx/mmCIF or PDB format) has been uploaded.</p>
   {%- elif not w.available or not w.model_available %}
   <p class="caption">Coordinate validation is not available for this conversion.</p>
   {%- elif not w.model %}
-  <p class="caption">No geometry issues found.</p>
+  <p class="caption">There are no geometric outliers regarding the coordinates that would require verification.</p>
   {%- else %}
-  <p class="caption">Geometric outliers found in the converted coordinate file, by validation metric.
-  Each metric was acknowledged on the summary page before the conversion was approved.</p>
+  <p class="caption">Geometric outliers found in the converted coordinate file.
+  All warning items listed here have been reviewed by the original author at the time the conversion was approved.
+  However, before submitting to OneDep, please check for any issues yourself and, if possible, refine the model.</p>
   {%- for m in w.model %}
   <h3>10.{{ loop.index }} <span class="warn-chip" style="background-color: gold">{{ m.label }} — {{ m.total }}</span></h3>
   {%- if m.description %}<p class="caption">{{ m.description }}</p>{% endif %}
@@ -952,13 +953,15 @@
 <section class="report-section warn-section">
   <h2>11. NMR data warnings</h2>
   {%- if not w.available %}
-  <p class="caption">NMR data warnings are not available for this conversion.</p>
+  <p class="caption">NMR data validation is not available for this conversion.</p>
   {%- elif not w.nmr %}
-  <p class="caption">No NMR data warnings requiring acknowledgment.</p>
+  <p class="caption">There are no issues regarding the NMR data that would require verification.</p>
   {%- else %}
-  <p class="caption">Warnings reported by the NMR data processing, by warning type, most severe first.
-  Each warning type was acknowledged on the summary page before the conversion was approved. Rows in red are
-  active issues.</p>
+  <p class="caption">Warnings that occur during NMR data processing are categorized by type and sorted in descending order of severity.
+  The red lines represent more severe issues.
+  All warnings listed here have been reviewed by the original author at the time the conversion was approved.
+  However, before submitting to OneDep or BMRBdep, please check for any potential issues yourself. If possible, correct the NMR data and refine the model.
+  </p>
   {%- for g in w.nmr %}
   <h3>11.{{ loop.index }} <span class="warn-chip" style="background-color: {{ g.color }}">Warning: {{ g.title }} — {{ g.total }}</span></h3>
   <table class="warn-list">
