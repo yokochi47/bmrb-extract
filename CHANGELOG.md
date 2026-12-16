@@ -1,5 +1,45 @@
 # Changelog
 
+## 1.0.0 (changes since 1.0.0-rc3)
+
+Range: `be6f6c28`, plus this version bump and changelog.
+
+### PDF report: acknowledged warnings (Sections 10 and 11)
+
+- **Section 10, Model warnings**, lists the geometry-outlier metrics of the converted coordinate
+  that the user acknowledged on the summary page. If neither a `co-cif` nor a `co-pdb` file was
+  uploaded, it says that no coordinate file was uploaded. (`be6f6c28`)
+- **Section 11, NMR data warnings**, lists the NMR warning types of level 1–4 that the user
+  acknowledged, colored by severity as on the summary page, with active rows in red. Errors and
+  level-0 (ignorable or corrected) warnings are not listed. (`be6f6c28`)
+- Each group shows at most 30 items. Longer groups end with a notice that points to the JSON
+  report file (NMR) or the converted `C_<id>_model.cif` (model) for the full list. These tables
+  use smaller type than the rest of the report. (`be6f6c28`)
+
+### Backend and flow
+
+- The coordinate-validation and NMR-validation parsers move unchanged from `app.py` to the shared
+  `backend/app/core/validation.py`. `GET /api/coordinate_validation` and
+  `GET /api/nmr_validation` return the same output as before. (`be6f6c28`)
+- `process_session` uses the same module to write `warnings.json` and passes it to the PDF image
+  with `--warnings`. This step is best-effort: if it fails, the PDF still renders and says the
+  warnings are unavailable. (`be6f6c28`)
+
+### Frontend (1.0.0-rc3 -> 1.0.0)
+
+- Version bump only.
+
+### To do at each production site
+
+1. Run `./pdf/build.sh` to rebuild the PDF-report image with Sections 10 and 11.
+2. Redeploy the flows:
+   `docker compose exec prefect-worker sh -c "cd /flows && prefect deploy --all"`.
+3. Re-run `./config.sh` to pick up version 1.0.0.
+4. Run `./reload_wfe.sh` to put frontend 1.0.0 live.
+
+The backend change takes effect without a restart, because `./backend/app` is bind-mounted.
+There is no schema change.
+
 ## 1.0.0-rc3 (changes since 1.0.0-rc2)
 
 Range: `9d86ccbd` .. `bcedece6`, plus this version bump and changelog.

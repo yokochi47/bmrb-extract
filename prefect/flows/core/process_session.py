@@ -36,6 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'shared'))
 
 import workspace as ws  # noqa: E402
 from core.filenames import stored_basename  # noqa: E402
+from core.validation import acknowledgeable_warnings  # noqa: E402
 import asyncio  # noqa: E402
 import smtplib  # noqa: E402
 from datetime import datetime, timedelta  # noqa: E402
@@ -1562,6 +1563,19 @@ def _run_pdf_report(token: str, conversion_id: int, run_number: int, workspace_b
         prov_path.write_text(json.dumps(provenance), encoding='utf-8')
         out_pdf = out_dir / f'C_{conversion_id}_report.pdf'
         pdf_work = work_d / 'pdf'
+        # Sections 10 / 11: the warning groups the summary page asks the user to
+        # acknowledge (geometry outliers + NMR warnings of level >= 1), parsed by
+        # the same core.validation code as the API. Best-effort: without the file
+        # the PDF still renders, saying the warnings are unavailable.
+        warn_args = []
+        try:
+            report = json.loads(Path(report_path).read_text(encoding='utf-8'))
+            warnings = acknowledgeable_warnings(out_dir / f'C_{conversion_id}_model.cif', report)
+            warn_path = work_d / 'warnings.json'
+            warn_path.write_text(json.dumps(warnings), encoding='utf-8')
+            warn_args = ['--warnings', str(warn_path)]
+        except Exception as exc:  # noqa: BLE001
+            print(f'[{conversion_id}] PDF report: warnings not collected ({exc})')
         try:
             cmd = [
                 'docker', 'run', '--rm',
@@ -1570,6 +1584,7 @@ def _run_pdf_report(token: str, conversion_id: int, run_number: int, workspace_b
                 PDF_REPORT_IMAGE,
                 '--report', str(report_path), '--out', str(out_pdf),
                 '--provenance', str(prov_path), '--work-dir', str(pdf_work),
+                *warn_args,
             ]
             with open(stdout_log, 'w') as fh:
                 proc = subprocess.run(cmd, stdout=fh, stderr=subprocess.STDOUT, text=True, timeout=1800)

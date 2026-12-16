@@ -190,3 +190,26 @@ figure.chart figcaption {
   color: #334155;
   margin-top: 1mm;
 }
+
+/* ----------------------------------------------- warnings (sections 10/11) --- */
+
+/* Heavy text content: smaller type and tighter cells than the regular tables. */
+.warn-section .caption { font-size: 7.5pt; }
+.warn-section h3 { font-size: 9pt; }
+.warn-chip {
+  padding: 0.3mm 1.5mm;
+  border-radius: 1mm;
+  color: #1e293b;
+}
+table.warn-list { table-layout: auto; font-size: 6.5pt; margin-bottom: 2mm; }
+table.warn-list th, table.warn-list td { padding: 0.6mm 1.2mm; }
+table.warn-list th.loc { width: 35%; }
+table.warn-list td.pl { white-space: pre-line; }
+table.warn-list tr.sub td { background: #f8fafc; color: #475569; }
+table.warn-list pre {
+  font-family: monospace;
+  font-size: 6pt;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0.5mm 0 0;
+}
