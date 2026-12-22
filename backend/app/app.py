@@ -773,6 +773,8 @@ async def verify_email():
     email = (body.get('email') or '').strip()
     if not email:
         return {'error': 'email is required'}, 400
+    if not await _rate_ok(f'mail:rl:verifyip:{request.remote_addr}', *RL_VERIFY_EMAIL_IP):
+        return _TOO_MANY
 
     # Lazy import so the service keeps running if the image predates the
     # py3-validate-email dependency (rebuild required for this endpoint).
@@ -814,8 +816,15 @@ def _send_email(to_address: str, subject: str, content: str) -> str:
 
 # Register the passwordless-login + annotator/admin auth blueprint. Injecting the
 # session factory and mailer avoids a circular import with features.auth.
-from features.auth import current_auth, init_auth, session_by_token  # noqa: E402
+from features.auth import _rate_ok, current_auth, init_auth, session_by_token  # noqa: E402
 init_auth(app, async_session_factory, _send_email)
+
+# Both mail endpoints are open to anonymous callers, so bound how much mail (and
+# how many DNS lookups) they can be made to generate: (max, window seconds).
+RL_VERIFY_EMAIL_IP = (60, 3600)
+RL_RESUME_IP = (20, 3600)
+RL_RESUME_RECIPIENT = (5, 3600)
+_TOO_MANY = ({'error': 'too many requests, please retry later'}, 429)
 
 
 @app.route('/api/send_resume_url', methods=['POST'])
@@ -830,6 +839,10 @@ async def send_resume_url():
     email = (body.get('email') or '').strip()
     if not token or not email:
         return {'error': 'token and email are required'}, 400
+    if not await _rate_ok(f'mail:rl:resumeip:{request.remote_addr}', *RL_RESUME_IP):
+        return _TOO_MANY
+    if not await _rate_ok(f'mail:rl:resumeto:{email.lower()}', *RL_RESUME_RECIPIENT):
+        return _TOO_MANY
 
     # Re-validate server-side (don't trust the client's verified flag).
     try:
