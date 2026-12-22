@@ -91,6 +91,9 @@ def handle_unexpected_error(exc):
 # PREFECT_API_URL is set in .env (Prefect standard); fall back to the service name.
 PREFECT_API_URL = os.environ.get('PREFECT_API_URL', 'http://prefect-server:4200/api')
 PREFECT_DEPLOYMENT = 'process-session/default'
+# 'user:password' when the Prefect API requires authentication; empty otherwise.
+_prefect_auth = os.environ.get('PREFECT_API_AUTH_STRING', '')
+PREFECT_AUTH = tuple(_prefect_auth.split(':', 1)) if ':' in _prefect_auth else None
 
 
 def _open_repo(session_dir: Path) -> Repo:
@@ -3383,7 +3386,7 @@ async def process():
     # committed, so a trigger failure is logged rather than failing the request —
     # the workflow rows stay 'pending' and the run can be re-triggered.
     try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(timeout=30.0, auth=PREFECT_AUTH) as client:
             dep = await client.get(f'{PREFECT_API_URL}/deployments/name/{PREFECT_DEPLOYMENT}')
             dep.raise_for_status()
             run = await client.post(

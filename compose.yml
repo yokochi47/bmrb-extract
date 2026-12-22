@@ -87,8 +87,12 @@ services:
       redis:
         condition: service_healthy
     command: prefect server start --no-services
+    # Loopback only, like postgres. This API can run arbitrary commands on the
+    # worker, which holds the Docker socket, so reaching it means root on the
+    # host. Services use the internal network. For the UI from elsewhere, tunnel:
+    # ssh -L 4200:127.0.0.1:4200 <host>
     ports:
-      - "4200:4200"
+      - "127.0.0.1:4200:4200"
     networks:
       - internal
     volumes:
