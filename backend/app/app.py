@@ -1,5 +1,6 @@
 import hashlib
 import io
+import ipaddress
 import json
 import os
 import re
@@ -60,6 +61,29 @@ from core.site_config import (
 )
 
 app = Flask(__name__)
+
+
+class _RealClientIP:
+    """Take the client address from the X-Real-IP header nginx sets.
+
+    The backend is only reachable through nginx, which overwrites X-Real-IP on
+    every request, so a client cannot forge it. Without this, remote_addr is the
+    nginx container's address: per-IP rate limits become one site-wide bucket
+    anybody can exhaust, and the audit trail records the same address for all."""
+
+    def __init__(self, wsgi_app):
+        self._app = wsgi_app
+
+    def __call__(self, environ, start_response):
+        try:
+            environ['REMOTE_ADDR'] = str(
+                ipaddress.ip_address(environ.get('HTTP_X_REAL_IP', '').strip()))
+        except ValueError:
+            pass  # absent or malformed: keep the socket peer
+        return self._app(environ, start_response)
+
+
+app.wsgi_app = _RealClientIP(app.wsgi_app)
 
 # NullPool prevents "RuntimeError: Event loop is closed".
 # Flask's async support (asgiref) creates a temporary event loop per request

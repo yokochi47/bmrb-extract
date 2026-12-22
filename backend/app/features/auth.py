@@ -78,11 +78,12 @@ TOTP_ISSUER = 'bmrb_extract'
 RL_REQUEST_LOGIN_IP = (20, 3600)
 RL_REQUEST_LOGIN_EMAIL = (5, 3600)
 RL_VERIFY_IP = (30, 3600)
-# Kept separate from RL_VERIFY_IP: request.remote_addr is the nginx container IP
-# (no ProxyFix, no X-Forwarded-For), so every per-IP limit here is really a global
-# throttle, and a typed code costs several attempts per login. This is a crude
-# flood guard only -- the real control is LOGIN_CODE_MAX_ATTEMPTS per challenge.
+# Kept separate from RL_VERIFY_IP: a typed code costs several attempts per login.
+# These are flood guards; the real control on one login is LOGIN_CODE_MAX_ATTEMPTS.
 RL_VERIFY_CODE_IP = (60, 3600)
+# Site-wide ceiling, so guessing codes for many accounts from many addresses stays
+# hopeless. High enough that one client (capped above) cannot exhaust it alone.
+RL_VERIFY_CODE_ALL = (600, 3600)
 RL_TOTP_SESSION = (8, 900)                  # TOTP attempts per login session
 
 _EMAIL_RE = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
@@ -517,7 +518,8 @@ async def verify_code():
     """
     invalid = ({'error': 'invalid or expired code'}, 400)
     ip = request.remote_addr or 'unknown'
-    if not await _rate_ok(f'auth:rl:verifycodeip:{ip}', *RL_VERIFY_CODE_IP):
+    if (not await _rate_ok(f'auth:rl:verifycodeip:{ip}', *RL_VERIFY_CODE_IP)
+            or not await _rate_ok('auth:rl:verifycodeall', *RL_VERIFY_CODE_ALL)):
         return {'error': 'too many attempts, please retry later'}, 429
 
     body = request.get_json(silent=True) or {}
