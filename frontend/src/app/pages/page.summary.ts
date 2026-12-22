@@ -25,6 +25,7 @@ import { fileTypeLabel } from './file-types';
 import { MolstarViewer } from './molstar';
 import { EchartComponent } from './echart.component';
 import {
+  escapeHtml,
   rdcCorrelationChartOption,
   rdcCorrelationLegendNames,
   type RdcCorrelationPlot,
@@ -1238,7 +1239,7 @@ export class Summary implements OnDestroy {
           data?: { name?: string | number; value?: number[] };
         }) =>
           p.data?.value
-            ? `${p.data.name} ${p.seriesName}<br/>${xName}: ${p.data.value[0]}°<br/>${yName}: ${p.data.value[1]}°`
+            ? `${escapeHtml(p.data.name)} ${escapeHtml(p.seriesName)}<br/>${escapeHtml(xName)}: ${escapeHtml(p.data.value[0])}°<br/>${escapeHtml(yName)}: ${escapeHtml(p.data.value[1])}°`
             : '',
       },
       // Legend of residue types (comp_id); plain so the many entries wrap onto
@@ -1479,7 +1480,9 @@ export class Summary implements OnDestroy {
         trigger: 'item',
         formatter: (p: { data?: ContactPoint }) => {
           const d = p.data;
-          return d ? `${d.c1} ${d.value[0]} ↔ ${d.c2} ${d.value[1]}<br/>count: ${d.value[2]}` : '';
+          return d
+            ? `${escapeHtml(d.c1)} ${escapeHtml(d.value[0])} ↔ ${escapeHtml(d.c2)} ${escapeHtml(d.value[1])}<br/>count: ${escapeHtml(d.value[2])}`
+            : '';
         },
       },
       // Constraint-type legend on the right, sized to the longest label.
@@ -1512,7 +1515,7 @@ export class Summary implements OnDestroy {
         formatter: (p: { data?: ContactPoint }) => {
           const d = p.data;
           return d
-            ? `${c.chain1} ${d.c1} ${d.value[0]} ↔ ${c.chain2} ${d.c2} ${d.value[1]}<br/>count: ${d.value[2]}`
+            ? `${escapeHtml(c.chain1)} ${escapeHtml(d.c1)} ${escapeHtml(d.value[0])} ↔ ${escapeHtml(c.chain2)} ${escapeHtml(d.c2)} ${escapeHtml(d.value[1])}<br/>count: ${escapeHtml(d.value[2])}`
             : '';
         },
       },
