@@ -3083,6 +3083,9 @@ async def upload():
             return {'error': 'session expired'}, 410
         if session_row.downloaded:
             return {'error': 'session is locked after download'}, 409
+        # The database accepts several spellings of one UUID; the archive directory
+        # must use the canonical one or the retention cleanup never finds it.
+        token = str(session_row.token)
 
         # Assign next ordinal for this session
         result = await db.execute(
@@ -3268,6 +3271,9 @@ async def process():
             return {'error': 'already processing'}, 409
         if session_row.downloaded:
             return {'error': 'session is locked after download'}, 409
+        # The database accepts several spellings of one UUID; the archive directory
+        # must use the canonical one or the retention cleanup never finds it.
+        token = str(session_row.token)
 
         # Require at least one selected file
         result = await db.execute(
