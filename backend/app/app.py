@@ -5,6 +5,7 @@ import os
 import re
 import smtplib
 import traceback
+import uuid
 import zipfile
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
@@ -66,7 +67,9 @@ app = Flask(__name__)
 # across requests and tries to clean them up via asyncio.shield() after the
 # loop is gone. NullPool opens and closes each connection entirely within the
 # request's own event loop, eliminating the cross-loop cleanup.
-engine = create_async_engine(SERVICE_DATABASE_URL, echo=True, poolclass=NullPool)
+# No echo, and hide_parameters: bound values include session tokens, login-cookie
+# ids and CSRF tokens, which must not reach the log or an exception message.
+engine = create_async_engine(SERVICE_DATABASE_URL, hide_parameters=True, poolclass=NullPool)
 async_session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 _GIT_ACTOR = Actor(SERVICE_HOST, SERVICE_ADMIN_EMAIL)
@@ -74,17 +77,18 @@ _GIT_ACTOR = Actor(SERVICE_HOST, SERVICE_ADMIN_EMAIL)
 
 @app.errorhandler(Exception)
 def handle_unexpected_error(exc):
-    """Return unhandled server-side errors as JSON ({error: '<type>: <msg>'})
-    instead of Flask's default HTML 500, so the frontend can surface an
-    actionable detail. The full traceback is logged for backend debugging.
+    """Return unhandled server-side errors as JSON instead of Flask's default
+    HTML 500. The client gets only a reference: exception text carries SQL,
+    schema and filesystem paths. The traceback is logged under that reference.
     Werkzeug HTTP errors (404, 405, ...) keep their standard responses."""
     if isinstance(exc, HTTPException):
         return exc
+    ref = uuid.uuid4().hex[:8]
     app.logger.error(
-        'unhandled error on %s %s:\n%s',
-        request.method, request.path, traceback.format_exc(),
+        'unhandled error [ref %s] on %s %s:\n%s',
+        ref, request.method, request.path, traceback.format_exc(),
     )
-    return {'error': f'{type(exc).__name__}: {exc}'}, 500
+    return {'error': f'internal server error (ref {ref})'}, 500
 
 
 # Prefect REST API (the worker/server image, reached over the internal network).
