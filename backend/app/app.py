@@ -96,6 +96,18 @@ _prefect_auth = os.environ.get('PREFECT_API_AUTH_STRING', '')
 PREFECT_AUTH = tuple(_prefect_auth.split(':', 1)) if ':' in _prefect_auth else None
 
 
+def _result_file(stored_path, conversion_id: int) -> Path | None:
+    """Resolve a conversion result to a regular file inside that conversion's own
+    workspace, or None. Results are written by containers that parse untrusted
+    uploads, so a symlink planted there must not reach another session's data or
+    this service's configuration."""
+    root = os.path.realpath(os.path.join(WORKSPACE_BASE_PATH, str(int(conversion_id))))
+    real = os.path.realpath(stored_path)
+    if not real.startswith(root + os.sep) or not os.path.isfile(real):
+        return None
+    return Path(real)
+
+
 def _open_repo(session_dir: Path) -> Repo:
     """Return the git Repo for a session directory, initialising it on first use."""
     try:
@@ -419,7 +431,8 @@ async def get_log():
     fpath = log_dir / _TASK_LOG_FILE[task].format(cid=conversion_id)
     text = ''
     try:
-        if fpath.is_file():
+        fpath = _result_file(fpath, conversion_id)
+        if fpath is not None:
             size = fpath.stat().st_size
             with open(fpath, 'rb') as fh:
                 if size > _LOG_TAIL_BYTES:
@@ -468,8 +481,8 @@ async def get_coordinate():
 
     if output_row is None:
         return {'error': 'no coordinate available'}, 404
-    fpath = Path(output_row.stored_path)
-    if not fpath.is_file():
+    fpath = _result_file(output_row.stored_path, conversion_id)
+    if fpath is None:
         return {'error': 'coordinate file missing'}, 404
 
     # Inline (not as_attachment) — Mol* fetches it; conditional adds ETag/Range so
@@ -613,8 +626,8 @@ async def download_results():
         added = 0
         with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
             for row in _download_output_rows(output_rows):
-                fpath = Path(row.stored_path)
-                if fpath.is_file():
+                fpath = _result_file(row.stored_path, conversion_id)
+                if fpath is not None:
                     zf.write(str(fpath), arcname=_download_name(row, conversion_id))
                     added += 1
         if added == 0:
@@ -710,7 +723,7 @@ async def get_output_files():
             'file_size': row.file_size,
         }
         for row in _download_output_rows(rows)
-        if Path(row.stored_path).is_file()
+        if _result_file(row.stored_path, conversion_id) is not None
     ]
     return {
         'files': files,
@@ -878,10 +891,11 @@ async def get_coordinate_validation():
             )
         ).scalar_one_or_none()
 
-    if output_row is None or not Path(output_row.stored_path).is_file():
+    cif_path = _result_file(output_row.stored_path, conversion_id) if output_row else None
+    if cif_path is None:
         return {'available': False, 'metrics': []}
 
-    cats = parse_validation_categories(output_row.stored_path)
+    cats = parse_validation_categories(cif_path)
     return {'available': True, 'metrics': curate_metrics(cats)}
 
 
@@ -938,8 +952,8 @@ async def get_nmr_validation():
 
     if wf is None or not wf.log_path:
         return {'available': False}
-    report_path = Path(wf.log_path)
-    if not report_path.is_file():
+    report_path = _result_file(wf.log_path, conversion_id)
+    if report_path is None:
         return {'available': False}
     try:
         report = json.loads(report_path.read_text())
@@ -2460,10 +2474,11 @@ async def get_nmr_preview():
             )
         ).scalar_one_or_none()
 
-    if wf is None or not wf.log_path or not Path(wf.log_path).is_file():
+    report_path = _result_file(wf.log_path, conversion_id) if wf and wf.log_path else None
+    if report_path is None:
         return {'available': False}
     try:
-        report = json.loads(Path(wf.log_path).read_text())
+        report = json.loads(report_path.read_text())
     except Exception:  # noqa: BLE001
         return {'available': False}
 
@@ -2723,10 +2738,11 @@ async def get_output_statistics():
             )
         ).scalar_one_or_none()
 
-    if wf is None or not wf.log_path or not Path(wf.log_path).is_file():
+    report_path = _result_file(wf.log_path, conversion_id) if wf and wf.log_path else None
+    if report_path is None:
         return {'available': False}
     try:
-        report = json.loads(Path(wf.log_path).read_text())
+        report = json.loads(report_path.read_text())
     except Exception:  # noqa: BLE001
         return {'available': False}
 
