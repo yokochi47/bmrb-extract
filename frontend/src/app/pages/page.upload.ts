@@ -179,6 +179,10 @@ export class Upload implements OnDestroy {
   /** Non-null when an error dialog should be shown; cleared on dialog close. */
   bmrbErrorMessage = signal<string | null>(null);
 
+  /** Name of a file the user typed as a CYANA restraint file despite a non-standard
+   * extension; non-null shows the advisory (non-blocking) dialog (issue #124). */
+  cyanaExtWarningFile = signal<string | null>(null);
+
   /** Controls the "which assigned chemical shifts are authoritative?" dialog. */
   bmrbShiftConflict = signal(false);
 
@@ -512,6 +516,16 @@ export class Upload implements OnDestroy {
     pdb: 'co-pdb',
     cif: 'co-cif',
   };
+
+  /** Extensions CYANA defines for its restraint files (issue #124). */
+  private readonly CYANA_RESTRAINT_EXTS = ['upl', 'lol', 'aco', 'rdc', 'pcs', 'upv', 'lov', 'cco'];
+
+  /** True when the file name ends in a standard CYANA restraint extension (case-insensitive). */
+  private hasCyanaExtension(name: string): boolean {
+    const lower = name.toLowerCase();
+    const dot = lower.lastIndexOf('.');
+    return this.CYANA_RESTRAINT_EXTS.includes(dot >= 0 ? lower.slice(dot + 1) : '');
+  }
 
   /** Whole file names (no extension) that map to a type — complete matches. */
   private readonly NAME_FILE_TYPE: Record<string, string> = {
@@ -947,6 +961,9 @@ export class Upload implements OnDestroy {
     this.rows.update((prev) => prev.map((r, i) => (i === index ? { ...r, fileType: value } : r)));
     this.fileOpDone.set(true);
     if (row?.ordinal != null) this.patchRow(row.ordinal, { file_type: value });
+    // Advisory only: the choice stands and uploading continues.
+    if (value === 'nm-res-cya' && row && !this.hasCyanaExtension(row.name))
+      this.cyanaExtWarningFile.set(row.name);
   }
 
   removeRow(index: number): void {
