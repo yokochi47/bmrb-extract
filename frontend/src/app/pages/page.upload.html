@@ -444,8 +444,9 @@
   [style]="{ width: '34rem' }"
 >
   <p class="text-base leading-relaxed">
-    To prevent the mishandling of {{ cyanaExtWarningFile() }} CYANA restraint file, it is
-    recommended to use the standard file extensions defined by CYANA, such as .upl, .lol, and .aco.
+    To prevent mishandling of {{ cyanaExtWarningFile() }} CYANA restraint file during data
+    conversion, it is recommended to use the standard file extensions defined by CYANA, such as
+    'upl', 'lol', 'aco', 'rdc', 'pcs', 'upv', 'lov', and 'cco'.
   </p>
   <ng-template pTemplate="footer">
     <p-button label="OK" (click)="cyanaExtWarningFile.set(null)" />
