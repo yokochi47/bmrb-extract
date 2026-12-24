@@ -23,6 +23,8 @@ import hmac
 import os
 import re
 import secrets
+import tempfile
+import zipfile
 from datetime import datetime, timedelta
 
 import pyotp
@@ -61,6 +63,7 @@ from core.site_config import (
     SERVICE_HELP_EMAIL,
     SERVICE_HOST,
     SERVICE_LEVEL,
+    WORKSPACE_BASE_PATH,
 )
 
 auth_bp = Blueprint('auth', __name__)
@@ -736,6 +739,63 @@ async def list_sessions():
             )
         ).scalars().all()
         return {'sessions': [_session_view(r) for r in rows], 'scope': 'own'}, 200
+
+
+@auth_bp.route('/api/admin/workspace_zip', methods=['GET'])
+async def admin_workspace_zip():
+    """Annotator only: stream the whole conversion workspace
+    (<WORKSPACE_BASE_PATH>/<conversion_id>/ — cache/ plus every run's
+    input/output/log) as <conversion_id>_WHOLE.zip, for troubleshooting. A run's
+    work/ is left out: during a run its driver scripts carry AUTH_SECRET.
+
+    Requires the login cookie and TOTP-verified annotator authority; the ?token=
+    capability URL is not accepted. Each download is audited. The zip is built in
+    an anonymous temp file (not in memory) and removed when the response closes."""
+    try:
+        cid = int(request.args.get('conversion_id', ''))
+    except ValueError:
+        return {'error': 'conversion_id is required'}, 400
+    async with _session_factory() as db:
+        auth_session, user = await current_auth(db)
+        if user is None:
+            return {'error': 'authentication required'}, 401
+        if not is_admin(auth_session, user):
+            return {'error': 'annotator authority required'}, 403
+        session_row = (
+            await db.execute(select(Session).where(Session.conversion_id == cid))
+        ).scalar_one_or_none()
+        if session_row is None:
+            return {'error': 'session not found'}, 404
+        base = os.path.realpath(WORKSPACE_BASE_PATH)
+        root = os.path.realpath(os.path.join(base, str(cid)))
+        if os.path.dirname(root) != base or not os.path.isdir(root):
+            return {'error': 'workspace not available'}, 404
+        await record_admin_access(db, user, session_row, 'workspace_zip')
+
+    fh = tempfile.TemporaryFile()
+    try:
+        with zipfile.ZipFile(fh, 'w', zipfile.ZIP_DEFLATED) as zf:
+            for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+                if os.path.dirname(dirpath) == root and 'work' in dirnames:
+                    dirnames.remove('work')  # <run_number>/work: holds AUTH_SECRET mid-run
+                dirnames.sort()
+                for name in sorted(filenames):
+                    path = os.path.join(dirpath, name)
+                    if os.path.islink(path) or not os.path.isfile(path):
+                        continue
+                    arcname = os.path.join(str(cid), os.path.relpath(path, root))
+                    try:
+                        zf.write(path, arcname=arcname)
+                    except OSError:
+                        continue  # vanished/unreadable mid-walk: best-effort
+        fh.seek(0)
+    except Exception:
+        fh.close()
+        raise
+    resp = send_file(fh, mimetype='application/zip', as_attachment=True,
+                     download_name=f'{cid}_WHOLE.zip', conditional=False)
+    resp.headers['Cache-Control'] = 'private, no-store'
+    return resp
 
 
 async def _next_ordinal(db, conversion_id):

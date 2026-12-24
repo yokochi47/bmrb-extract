@@ -272,7 +272,7 @@ async def get_files():
                 UploadFile.source,
                 uploaded_at_utc.label('uploaded_at_utc'),
             )
-            .where(UploadFile.token == token, UploadFile.selected == True)  # noqa: E712
+            .where(UploadFile.token == session_row.token, UploadFile.selected == True)  # noqa: E712
             .order_by(UploadFile.uploaded_at.asc(), UploadFile.ordinal.asc())
         )
         files = [
@@ -332,7 +332,7 @@ async def get_upload_files():
                 uploaded_at_utc.label('uploaded_at_utc'),
             )
             .where(
-                UploadFile.token == token,
+                UploadFile.token == session_row.token,
                 UploadFile.source == UploadFileSource.user.value,
             )
             .order_by(UploadFile.uploaded_at.asc(), UploadFile.ordinal.asc())

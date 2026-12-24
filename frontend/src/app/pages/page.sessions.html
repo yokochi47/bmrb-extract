@@ -37,6 +37,11 @@
   } @else if (!rows().length) {
     <p class="text-surface-500">No sessions found.</p>
   } @else {
+    @if (downloadError()) {
+      <p-message severity="error" styleClass="w-full mb-3" [closable]="false">{{
+        downloadError()
+      }}</p-message>
+    }
     <p-table
       [value]="rows()"
       styleClass="p-datatable-sm"
@@ -74,7 +79,19 @@
           <td class="tabular-nums">{{ shortDate(r.created_at) }}</td>
           <td class="tabular-nums">{{ shortDate(r.token_expiry) }}</td>
           <td>
-            <p-button label="Open" icon="pi pi-arrow-right" iconPos="right" (onClick)="open(r)" />
+            <div class="flex gap-2">
+              <p-button label="Open" icon="pi pi-arrow-right" iconPos="right" (onClick)="open(r)" />
+              @if (scope() === 'all' && r.conversion_id !== null) {
+                <p-button
+                  label="Download"
+                  icon="pi pi-download"
+                  severity="secondary"
+                  [loading]="downloadingId() === r.conversion_id"
+                  [disabled]="downloadingId() !== null && downloadingId() !== r.conversion_id"
+                  (onClick)="downloadWorkspace(r)"
+                />
+              }
+            </div>
           </td>
         </tr>
       </ng-template>
