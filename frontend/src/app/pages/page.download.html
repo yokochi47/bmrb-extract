@@ -132,7 +132,10 @@
         } @else if (!hasNef()) {
           <p class="text-sm text-amber-700 dark:text-amber-400 mt-3">
             <i class="pi pi-exclamation-triangle mr-1"></i>An NMR Exchange Format (NEF) file is not
-            included for this conversion.
+            included for this conversion. See
+            <a routerLink="/terms" fragment="nef-output" queryParamsHandling="preserve"
+              >when a NEF file is provided</a
+            >.
           </p>
         }
         @if (pdfGenerating()) {
