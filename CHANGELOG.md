@@ -1,19 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 (changes since 1.0.0)
 
-- Annotators who open a session via its administrative handle (All sessions -> Open) now see
-  the uploaded-file tables on the summary page and in the download page's statistical report.
-  `GET /api/files` and `GET /api/upload_files` used to filter `upload_file` by the request token,
-  which never matched the `token_admin`, so these tables were empty.
-- All sessions gets a **Download** button next to Open. It saves the conversion's workspace
-  (`cache/` plus every run's input/output/log) as `<conversion_id>_WHOLE.zip`. Each run's `work/`
-  is left out because it can contain `AUTH_SECRET` during a run. The new endpoint is
-  `GET /api/admin/workspace_zip`: annotators only, login cookie, audited.
+Range: `db9ddaac`..`63a675bf`, plus this version bump and changelog.
 
 ### Security (GHSA-2393-8qv2-cxhx)
 
-Reported and fixed by Jon Wedell. Affects 1.0.0 and earlier.
+Reported and fixed by Jon Wedell. Affects 1.0.0 and earlier; upgrading is strongly recommended.
 
 - **Prefect API (critical).** Port 4200 was published on all interfaces without authentication,
   which allowed remote command execution on the worker. It now listens on loopback only, and the
@@ -32,9 +25,41 @@ Reported and fixed by Jon Wedell. Affects 1.0.0 and earlier.
   peer site is validated before use. (`521e8a3f`)
 - **npm packages** with known vulnerabilities are updated. (`4f970dc2`)
 
-**Upgrading:** set the two Prefect credentials in `.env` (or re-run `./config.sh`, which generates
-them), then run `./setup.sh` and `./start.sh`. The Prefect UI is reachable only from the host:
-`ssh -L 4200:127.0.0.1:4200 <host>`.
+### Annotators
+
+- **All sessions** gets a **Download** button next to Open. It saves the conversion's workspace
+  (`cache/` plus every run's input/output/log) as `<conversion_id>_WHOLE.zip`. Each run's `work/`
+  is left out because it can contain `AUTH_SECRET` during a run. The new endpoint is
+  `GET /api/admin/workspace_zip`: annotators only, login cookie, audited. (`d5dab682`)
+- Annotators who open a session via its administrative handle (All sessions -> Open) now see
+  the uploaded-file tables on the summary page and in the download page's statistical report.
+  `GET /api/files` and `GET /api/upload_files` used to filter `upload_file` by the request token,
+  which never matched the `token_admin`, so these tables were empty. (`d5dab682`)
+
+### Frontend (1.0.0 -> 1.1.0)
+
+- **Terms and Conditions** (updated December 24th, 2026) state when a NEF file is provided
+  (Section 9). The download page's note on a missing NEF file links there. (`106b55c0`)
+- The upload page's notice on CYANA restraint files lists more of the standard file extensions.
+  (`c1e8dd59`, `6b55ac6e`, #124)
+- New service logo, also used in the PDF report (`63a675bf`), and shown slightly larger in the top
+  bar.
+
+### To do at each production site
+
+1. If port 4200 is still published on all interfaces, close it first: with this version's
+   `compose.yml`, run `docker compose up -d --no-deps prefect-server` while no conversion is
+   running.
+2. Back up `.env`, then re-run `./config.sh`. It generates the Prefect credentials, keeps them on
+   later runs, and picks up version 1.1.0. Compare the result with the backup, because hand edits
+   to template defaults are reset. Delete the backup afterwards.
+3. While no conversion is running, run `./setup.sh`, then `./start.sh`. This rebuilds the
+   frontend, nginx and PDF-report images, recreates the services with the new credentials, and
+   redeploys the flows.
+4. Consider deleting old backend logs, which contain session tokens.
+
+The Prefect UI now asks for the credentials in `.env` and is reachable only from the host:
+`ssh -L 4200:127.0.0.1:4200 <host>`. There is no schema change.
 
 ## 1.0.0 (changes since 1.0.0-rc3)
 
