@@ -1,10 +1,12 @@
 import hashlib
 import io
+import ipaddress
 import json
 import os
 import re
 import smtplib
 import traceback
+import uuid
 import zipfile
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
@@ -60,13 +62,38 @@ from core.site_config import (
 
 app = Flask(__name__)
 
+
+class _RealClientIP:
+    """Take the client address from the X-Real-IP header nginx sets.
+
+    The backend is only reachable through nginx, which overwrites X-Real-IP on
+    every request, so a client cannot forge it. Without this, remote_addr is the
+    nginx container's address: per-IP rate limits become one site-wide bucket
+    anybody can exhaust, and the audit trail records the same address for all."""
+
+    def __init__(self, wsgi_app):
+        self._app = wsgi_app
+
+    def __call__(self, environ, start_response):
+        try:
+            environ['REMOTE_ADDR'] = str(
+                ipaddress.ip_address(environ.get('HTTP_X_REAL_IP', '').strip()))
+        except ValueError:
+            pass  # absent or malformed: keep the socket peer
+        return self._app(environ, start_response)
+
+
+app.wsgi_app = _RealClientIP(app.wsgi_app)
+
 # NullPool prevents "RuntimeError: Event loop is closed".
 # Flask's async support (asgiref) creates a temporary event loop per request
 # and closes it on completion. SQLAlchemy's default pool holds connections
 # across requests and tries to clean them up via asyncio.shield() after the
 # loop is gone. NullPool opens and closes each connection entirely within the
 # request's own event loop, eliminating the cross-loop cleanup.
-engine = create_async_engine(SERVICE_DATABASE_URL, echo=True, poolclass=NullPool)
+# No echo, and hide_parameters: bound values include session tokens, login-cookie
+# ids and CSRF tokens, which must not reach the log or an exception message.
+engine = create_async_engine(SERVICE_DATABASE_URL, hide_parameters=True, poolclass=NullPool)
 async_session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 _GIT_ACTOR = Actor(SERVICE_HOST, SERVICE_ADMIN_EMAIL)
@@ -74,23 +101,39 @@ _GIT_ACTOR = Actor(SERVICE_HOST, SERVICE_ADMIN_EMAIL)
 
 @app.errorhandler(Exception)
 def handle_unexpected_error(exc):
-    """Return unhandled server-side errors as JSON ({error: '<type>: <msg>'})
-    instead of Flask's default HTML 500, so the frontend can surface an
-    actionable detail. The full traceback is logged for backend debugging.
+    """Return unhandled server-side errors as JSON instead of Flask's default
+    HTML 500. The client gets only a reference: exception text carries SQL,
+    schema and filesystem paths. The traceback is logged under that reference.
     Werkzeug HTTP errors (404, 405, ...) keep their standard responses."""
     if isinstance(exc, HTTPException):
         return exc
+    ref = uuid.uuid4().hex[:8]
     app.logger.error(
-        'unhandled error on %s %s:\n%s',
-        request.method, request.path, traceback.format_exc(),
+        'unhandled error [ref %s] on %s %s:\n%s',
+        ref, request.method, request.path, traceback.format_exc(),
     )
-    return {'error': f'{type(exc).__name__}: {exc}'}, 500
+    return {'error': f'internal server error (ref {ref})'}, 500
 
 
 # Prefect REST API (the worker/server image, reached over the internal network).
 # PREFECT_API_URL is set in .env (Prefect standard); fall back to the service name.
 PREFECT_API_URL = os.environ.get('PREFECT_API_URL', 'http://prefect-server:4200/api')
 PREFECT_DEPLOYMENT = 'process-session/default'
+# 'user:password' when the Prefect API requires authentication; empty otherwise.
+_prefect_auth = os.environ.get('PREFECT_API_AUTH_STRING', '')
+PREFECT_AUTH = tuple(_prefect_auth.split(':', 1)) if ':' in _prefect_auth else None
+
+
+def _result_file(stored_path, conversion_id: int) -> Path | None:
+    """Resolve a conversion result to a regular file inside that conversion's own
+    workspace, or None. Results are written by containers that parse untrusted
+    uploads, so a symlink planted there must not reach another session's data or
+    this service's configuration."""
+    root = os.path.realpath(os.path.join(WORKSPACE_BASE_PATH, str(int(conversion_id))))
+    real = os.path.realpath(stored_path)
+    if not real.startswith(root + os.sep) or not os.path.isfile(real):
+        return None
+    return Path(real)
 
 
 def _open_repo(session_dir: Path) -> Repo:
@@ -229,7 +272,7 @@ async def get_files():
                 UploadFile.source,
                 uploaded_at_utc.label('uploaded_at_utc'),
             )
-            .where(UploadFile.token == token, UploadFile.selected == True)  # noqa: E712
+            .where(UploadFile.token == session_row.token, UploadFile.selected == True)  # noqa: E712
             .order_by(UploadFile.uploaded_at.asc(), UploadFile.ordinal.asc())
         )
         files = [
@@ -289,7 +332,7 @@ async def get_upload_files():
                 uploaded_at_utc.label('uploaded_at_utc'),
             )
             .where(
-                UploadFile.token == token,
+                UploadFile.token == session_row.token,
                 UploadFile.source == UploadFileSource.user.value,
             )
             .order_by(UploadFile.uploaded_at.asc(), UploadFile.ordinal.asc())
@@ -416,7 +459,8 @@ async def get_log():
     fpath = log_dir / _TASK_LOG_FILE[task].format(cid=conversion_id)
     text = ''
     try:
-        if fpath.is_file():
+        fpath = _result_file(fpath, conversion_id)
+        if fpath is not None:
             size = fpath.stat().st_size
             with open(fpath, 'rb') as fh:
                 if size > _LOG_TAIL_BYTES:
@@ -465,8 +509,8 @@ async def get_coordinate():
 
     if output_row is None:
         return {'error': 'no coordinate available'}, 404
-    fpath = Path(output_row.stored_path)
-    if not fpath.is_file():
+    fpath = _result_file(output_row.stored_path, conversion_id)
+    if fpath is None:
         return {'error': 'coordinate file missing'}, 404
 
     # Inline (not as_attachment) — Mol* fetches it; conditional adds ETag/Range so
@@ -610,8 +654,8 @@ async def download_results():
         added = 0
         with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
             for row in _download_output_rows(output_rows):
-                fpath = Path(row.stored_path)
-                if fpath.is_file():
+                fpath = _result_file(row.stored_path, conversion_id)
+                if fpath is not None:
                     zf.write(str(fpath), arcname=_download_name(row, conversion_id))
                     added += 1
         if added == 0:
@@ -707,7 +751,7 @@ async def get_output_files():
             'file_size': row.file_size,
         }
         for row in _download_output_rows(rows)
-        if Path(row.stored_path).is_file()
+        if _result_file(row.stored_path, conversion_id) is not None
     ]
     return {
         'files': files,
@@ -729,6 +773,8 @@ async def verify_email():
     email = (body.get('email') or '').strip()
     if not email:
         return {'error': 'email is required'}, 400
+    if not await _rate_ok(f'mail:rl:verifyip:{request.remote_addr}', *RL_VERIFY_EMAIL_IP):
+        return _TOO_MANY
 
     # Lazy import so the service keeps running if the image predates the
     # py3-validate-email dependency (rebuild required for this endpoint).
@@ -770,8 +816,15 @@ def _send_email(to_address: str, subject: str, content: str) -> str:
 
 # Register the passwordless-login + annotator/admin auth blueprint. Injecting the
 # session factory and mailer avoids a circular import with features.auth.
-from features.auth import current_auth, init_auth, session_by_token  # noqa: E402
+from features.auth import _rate_ok, current_auth, init_auth, session_by_token  # noqa: E402
 init_auth(app, async_session_factory, _send_email)
+
+# Both mail endpoints are open to anonymous callers, so bound how much mail (and
+# how many DNS lookups) they can be made to generate: (max, window seconds).
+RL_VERIFY_EMAIL_IP = (60, 3600)
+RL_RESUME_IP = (20, 3600)
+RL_RESUME_RECIPIENT = (5, 3600)
+_TOO_MANY = ({'error': 'too many requests, please retry later'}, 429)
 
 
 @app.route('/api/send_resume_url', methods=['POST'])
@@ -786,6 +839,10 @@ async def send_resume_url():
     email = (body.get('email') or '').strip()
     if not token or not email:
         return {'error': 'token and email are required'}, 400
+    if not await _rate_ok(f'mail:rl:resumeip:{request.remote_addr}', *RL_RESUME_IP):
+        return _TOO_MANY
+    if not await _rate_ok(f'mail:rl:resumeto:{email.lower()}', *RL_RESUME_RECIPIENT):
+        return _TOO_MANY
 
     # Re-validate server-side (don't trust the client's verified flag).
     try:
@@ -875,10 +932,11 @@ async def get_coordinate_validation():
             )
         ).scalar_one_or_none()
 
-    if output_row is None or not Path(output_row.stored_path).is_file():
+    cif_path = _result_file(output_row.stored_path, conversion_id) if output_row else None
+    if cif_path is None:
         return {'available': False, 'metrics': []}
 
-    cats = parse_validation_categories(output_row.stored_path)
+    cats = parse_validation_categories(cif_path)
     return {'available': True, 'metrics': curate_metrics(cats)}
 
 
@@ -935,8 +993,8 @@ async def get_nmr_validation():
 
     if wf is None or not wf.log_path:
         return {'available': False}
-    report_path = Path(wf.log_path)
-    if not report_path.is_file():
+    report_path = _result_file(wf.log_path, conversion_id)
+    if report_path is None:
         return {'available': False}
     try:
         report = json.loads(report_path.read_text())
@@ -2457,10 +2515,11 @@ async def get_nmr_preview():
             )
         ).scalar_one_or_none()
 
-    if wf is None or not wf.log_path or not Path(wf.log_path).is_file():
+    report_path = _result_file(wf.log_path, conversion_id) if wf and wf.log_path else None
+    if report_path is None:
         return {'available': False}
     try:
-        report = json.loads(Path(wf.log_path).read_text())
+        report = json.loads(report_path.read_text())
     except Exception:  # noqa: BLE001
         return {'available': False}
 
@@ -2720,10 +2779,11 @@ async def get_output_statistics():
             )
         ).scalar_one_or_none()
 
-    if wf is None or not wf.log_path or not Path(wf.log_path).is_file():
+    report_path = _result_file(wf.log_path, conversion_id) if wf and wf.log_path else None
+    if report_path is None:
         return {'available': False}
     try:
-        report = json.loads(Path(wf.log_path).read_text())
+        report = json.loads(report_path.read_text())
     except Exception:  # noqa: BLE001
         return {'available': False}
 
@@ -3023,6 +3083,9 @@ async def upload():
             return {'error': 'session expired'}, 410
         if session_row.downloaded:
             return {'error': 'session is locked after download'}, 409
+        # The database accepts several spellings of one UUID; the archive directory
+        # must use the canonical one or the retention cleanup never finds it.
+        token = str(session_row.token)
 
         # Assign next ordinal for this session
         result = await db.execute(
@@ -3208,6 +3271,9 @@ async def process():
             return {'error': 'already processing'}, 409
         if session_row.downloaded:
             return {'error': 'session is locked after download'}, 409
+        # The database accepts several spellings of one UUID; the archive directory
+        # must use the canonical one or the retention cleanup never finds it.
+        token = str(session_row.token)
 
         # Require at least one selected file
         result = await db.execute(
@@ -3383,7 +3449,7 @@ async def process():
     # committed, so a trigger failure is logged rather than failing the request —
     # the workflow rows stay 'pending' and the run can be re-triggered.
     try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(timeout=30.0, auth=PREFECT_AUTH) as client:
             dep = await client.get(f'{PREFECT_API_URL}/deployments/name/{PREFECT_DEPLOYMENT}')
             dep.raise_for_status()
             run = await client.post(

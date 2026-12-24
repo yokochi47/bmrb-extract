@@ -451,6 +451,28 @@ export class AuthService {
       );
   }
 
+  /** Annotator: fetch the whole conversion workspace as <cid>_WHOLE.zip (login
+   * cookie only, audited server-side) and save it via a Blob. */
+  downloadWorkspace(conversionId: number): Observable<void> {
+    return this.http
+      .get(API_URL + 'admin/workspace_zip', {
+        params: { conversion_id: conversionId },
+        responseType: 'blob',
+      })
+      .pipe(
+        map((blob) => {
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = `${conversionId}_WHOLE.zip`;
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 0);
+        }),
+      );
+  }
+
   /** Annotator: mark a help-desk thread resolved (or reopen it). */
   postResolve(conversionId: number, resolved: boolean): Observable<{ ok: boolean }> {
     return this.http.post<{ ok: boolean }>(API_URL + 'help/resolve', {

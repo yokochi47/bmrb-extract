@@ -1,6 +1,6 @@
 <div class="card">
   <div class="font-semibold text-2xl mb-4">Terms and Conditions</div>
-  <p class="text-sm mb-4"><strong>Last updated:</strong> October 29th, 2026</p>
+  <p class="text-sm mb-4"><strong>Last updated:</strong> December 24th, 2026</p>
 
   <p-divider type="solid" />
 
@@ -116,7 +116,7 @@
   <ul class="leading-normal list-disc pl-8 text-lg mb-4">
     <li>
       OK – No issue found and users can download the conversion results, including model file, NMR
-      data file, and report file
+      data file (NMR-STAR, and NEF where available; see Section 9), and report file
     </li>
     <li>
       Warning – Minor issues were found during the conversion, but you can access the conversion
@@ -161,6 +161,13 @@
     <li>The Service does not replace expert validation or deposition systems</li>
     <li>Results must be independently reviewed before OneDep or BMRBdep deposition</li>
   </ul>
+  <p id="nef-output" class="text-lg mb-4">
+    <strong>Availability of NEF output:</strong> NMR-STAR is the primary NMR data output. A NEF file
+    is provided additionally, for OneDep sessions only, when the chemical shifts and restraints are
+    consistent with the model and all converted content can be represented in NEF. If the data
+    contains restraints that NEF does not support, <strong>no NEF file is generated</strong>. This
+    is not a conversion error, and the NMR-STAR file remains complete.
+  </p>
 
   <div class="font-semibold text-xl mb-4">10. Use of Results and Deposition</div>
   <p class="text-lg mb-4">Users may use output from the Service for:</p>

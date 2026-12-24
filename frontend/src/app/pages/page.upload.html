@@ -434,6 +434,25 @@
   </ng-template>
 </p-dialog>
 
+<!-- Non-standard CYANA restraint file extension (advisory, issue #124) -->
+<p-dialog
+  header="Recommendation"
+  [visible]="cyanaExtWarningFile() !== null"
+  [modal]="true"
+  [closable]="false"
+  [dismissableMask]="false"
+  [style]="{ width: '34rem' }"
+>
+  <p class="text-base leading-relaxed">
+    To prevent mishandling of {{ cyanaExtWarningFile() }} CYANA restraint file during data
+    conversion, it is recommended to use the standard file extensions defined by CYANA, such as
+    'upl', 'lol', 'aco', 'rdc', 'pcs', 'upv', 'lov', and 'cco'.
+  </p>
+  <ng-template pTemplate="footer">
+    <p-button label="OK" (click)="cyanaExtWarningFile.set(null)" />
+  </ng-template>
+</p-dialog>
+
 <!-- Authoritative chemical-shift source dialog (BMRB ID + own file both present) -->
 <p-dialog
   header="Which one is authoritative?"

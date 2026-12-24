@@ -23,6 +23,7 @@ import re
 import shutil
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 from prefect import flow, task
@@ -96,6 +97,66 @@ def _input_name(f: dict) -> str:
     if f.get('ordinal') is not None:
         return stored_basename(f['ordinal'], f['original_name'])
     return Path(f['stored_path']).name
+
+
+# The conversion tools parse untrusted uploads, so each container sees only the
+# run it works on, never the whole workspace, and holds no privileges to escalate.
+_SANDBOX_PIDS_LIMIT = '1024'
+
+
+def _run_in_sandbox(
+    conversion_id: int, run_number: int, workspace_base: str, image: str, command: list,
+    *, timeout: int, network: bool = False, cap_add: tuple = (), **kwargs,
+) -> subprocess.CompletedProcess:
+    """`docker run` one conversion tool against this run's directories.
+
+    Only this run's input/output/work/log and the conversion's cache/ are mounted,
+    at the same paths the worker uses, so an exploited parser cannot read or alter
+    another depositor's data. They are mounted one by one so a container cannot
+    replace a directory itself with a symlink. Runs as the worker's own uid:gid,
+    which owns them; that is root here, hence the dropped capabilities. `network`
+    stays off and `cap_add` empty unless the tool needs them. `kwargs` go to
+    subprocess.run.
+
+    On timeout the container is killed too: subprocess only kills the docker
+    client, which would leave a hung conversion running on the host."""
+    name = f'bmrbx-{conversion_id}-{run_number}-{uuid.uuid4().hex[:8]}'
+    argv = [
+        'docker', 'run', '--rm', '--name', name,
+        '-m', MAXIT_MEMORY_LIMIT, '--memory-swap', MAXIT_MEMORY_LIMIT,
+        '--pids-limit', _SANDBOX_PIDS_LIMIT,
+        '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+        '-u', f'{os.getuid()}:{os.getgid()}',
+    ]
+    for cap in cap_add:
+        argv += ['--cap-add', cap]
+    if not network:
+        argv += ['--network', 'none']
+    for path in (
+        ws.cache_dir(conversion_id, workspace_base),
+        *(ws.run_dir(conversion_id, run_number, workspace_base) / sub for sub in ws.SUBDIRS),
+    ):
+        host = Path(os.environ['WORKSPACE_VOL_DIR']) / path.relative_to(workspace_base)
+        argv += ['-v', f'{host}:{path}']
+    try:
+        return subprocess.run([*argv, image, *command], timeout=timeout, **kwargs)
+    except subprocess.TimeoutExpired:
+        subprocess.run(['docker', 'kill', name], capture_output=True, timeout=60, check=False)
+        raise
+
+
+def _create_file(path: Path, mode: int = 0o644):
+    """Open a fresh text file for writing in a directory a container can write to.
+    Whatever is there is unlinked first and the open is exclusive, so a symlink
+    left behind by a container is never written through."""
+    path.unlink(missing_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode)
+    return os.fdopen(fd, 'w', encoding='utf-8')
+
+
+def _is_result(path: Path) -> bool:
+    """True for a non-empty regular file; a symlink is never a result."""
+    return not path.is_symlink() and path.is_file() and path.stat().st_size > 0
 
 
 @task(name='issue-conversion', retries=1)
@@ -310,15 +371,15 @@ def _harvest_output_files(conversion_id: int, run_number: int, workspace_base: s
     # Converted result files (fixed names).
     for name_tpl, file_type in _OUTPUT_FILE_SPECS:
         path = out_dir / name_tpl.format(cid=conversion_id)
-        if path.exists() and path.stat().st_size > 0:
+        if _is_result(path):
             found.append((path, file_type))
     # maxit-ccd coordinate-check log (text_report).
     maxit_log = log_d / f'C_{conversion_id}_model-check.log'
-    if maxit_log.exists() and maxit_log.stat().st_size > 0:
+    if _is_result(maxit_log):
         found.append((maxit_log, 'text_report'))
     # NmrDpUtility JSON reports (json_report), sorted for stable ordinals.
     for report in sorted(log_d.glob('*.json')):
-        if report.stat().st_size > 0:
+        if _is_result(report):
             found.append((report, 'json_report'))
     asyncio.run(_record_output_files(conversion_id, run_number, found))
     return [path.name for path, _ in found]
@@ -368,23 +429,20 @@ def coordinate_conversion(
         started=True, log_path=str(log_path),
     ))
 
-    # maxit-ccd mounts the host workspace volume at <workspace_base> — the same path the
-    # worker uses — so the in-container paths above are valid inside maxit too.
-    # Run maxit as the worker's own uid:gid: issue_conversion (this worker) created
-    # the run dirs, so maxit must share that uid to write output/log into them.
-    # A leaky/malformed conversion is killed by the -m memory cap (OOM -> exit 137).
+    # The run's directories are mounted at the same paths the worker uses, so the
+    # paths above are valid inside maxit too (see _run_in_sandbox).
+    # A leaky/malformed conversion is killed by the memory cap (OOM -> exit 137).
     failed_reason = None
     try:
-        cmd = [
-            'docker', 'run', '--rm',
-            '-m', MAXIT_MEMORY_LIMIT, '--memory-swap', MAXIT_MEMORY_LIMIT,
-            '-u', f'{os.getuid()}:{os.getgid()}',
-            '-v', f'{os.environ["WORKSPACE_VOL_DIR"]}:{os.environ["WORKSPACE_BASE_PATH"]}',
-            MAXIT_CCD_IMAGE,
-            'maxit', '-input', str(in_path), '-output', str(out_path),
-            '-o', str(o_flag), '-log', str(log_path),
-        ]
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
+        proc = _run_in_sandbox(
+            conversion_id, run_number, workspace_base, MAXIT_CCD_IMAGE,
+            ['maxit', '-input', str(in_path), '-output', str(out_path),
+             '-o', str(o_flag), '-log', str(log_path)],
+            # The image ships /opt/maxit/data/binary without its execute bit, so even
+            # root can only enter it with this capability.
+            cap_add=('DAC_OVERRIDE',),
+            timeout=1800, capture_output=True, text=True,
+        )
         if proc.returncode != 0:
             failed_reason = f'maxit exit {proc.returncode}: {(proc.stderr or "").strip()[:300]}'
     except subprocess.TimeoutExpired:
@@ -879,7 +937,8 @@ def _run_nmr_driver(
 
     work_d.mkdir(parents=True, exist_ok=True)
     driver = work_d / 'nmr_driver.py'
-    driver.write_text(driver_text)
+    with _create_file(driver, 0o600) as fh:  # carries AUTH_SECRET
+        fh.write(driver_text)
 
     # Stream the driver's combined stdout+stderr to a tailable log so the
     # progress dialog can show NmrDpUtility output live during the long run.
@@ -887,15 +946,13 @@ def _run_nmr_driver(
     stdout_log = ws.log_dir(conversion_id, run_number, workspace_base) / f'C_{conversion_id}_nmr-data.stdout.log'
     failed_reason = None
     try:
-        cmd = [
-            'docker', 'run', '--rm',
-            '-u', f'{os.getuid()}:{os.getgid()}',
-            '-v', f'{os.environ["WORKSPACE_VOL_DIR"]}:{WORKSPACE_BASE_PATH}',
-            UTILS_NMR_IMAGE,
-            'python', '-u', str(driver),
-        ]
-        with open(stdout_log, 'w') as fh:
-            proc = subprocess.run(cmd, stdout=fh, stderr=subprocess.STDOUT, text=True, timeout=3600)
+        # network: NmrDpUtility may fetch earlier versions of a released entry.
+        with _create_file(stdout_log) as fh:
+            proc = _run_in_sandbox(
+                conversion_id, run_number, workspace_base, UTILS_NMR_IMAGE,
+                ['python', '-u', str(driver)],
+                timeout=3600, network=True, stdout=fh, stderr=subprocess.STDOUT, text=True,
+            )
         if proc.returncode != 0:
             tail = stdout_log.read_text(errors='ignore')[-400:].strip() if stdout_log.exists() else ''
             failed_reason = f'NmrDpUtility exit {proc.returncode}: {tail}'
@@ -969,19 +1026,18 @@ def _generate_nef_release(
     )
     work_d.mkdir(parents=True, exist_ok=True)
     driver = work_d / 'nef_release_driver.py'
-    driver.write_text(driver_text)
+    with _create_file(driver, 0o600) as fh:  # carries AUTH_SECRET
+        fh.write(driver_text)
 
     stdout_log = log_d / f'C_{conversion_id}_nmr-data-nef_release.stdout.log'
     try:
-        cmd = [
-            'docker', 'run', '--rm',
-            '-u', f'{os.getuid()}:{os.getgid()}',
-            '-v', f'{os.environ["WORKSPACE_VOL_DIR"]}:{WORKSPACE_BASE_PATH}',
-            UTILS_NMR_IMAGE,
-            'python', '-u', str(driver),
-        ]
-        with open(stdout_log, 'w') as fh:
-            proc = subprocess.run(cmd, stdout=fh, stderr=subprocess.STDOUT, text=True, timeout=3600)
+        # network: NmrDpUtility may fetch earlier versions of a released entry.
+        with _create_file(stdout_log) as fh:
+            proc = _run_in_sandbox(
+                conversion_id, run_number, workspace_base, UTILS_NMR_IMAGE,
+                ['python', '-u', str(driver)],
+                timeout=3600, network=True, stdout=fh, stderr=subprocess.STDOUT, text=True,
+            )
         if proc.returncode != 0:
             tail = stdout_log.read_text(errors='ignore')[-400:].strip() if stdout_log.exists() else ''
             print(f'[{conversion_id}] NEF release FAILED (exit {proc.returncode}): {tail}')
@@ -1195,8 +1251,9 @@ def nmr_data_conversion(
     # download zip. The NEF-release step never applies here (its eligibility needs an
     # NMR-STAR first input source), so the two cannot both write this file.
     if ok and processed_nef is not None:
-        if processed_nef.is_file() and processed_nef.stat().st_size > 0:
+        if _is_result(processed_nef):
             out_nef = out_dir / f'C_{conversion_id}_nmr-data.nef'
+            out_nef.unlink(missing_ok=True)
             shutil.copyfile(processed_nef, out_nef)
             print(f'[{conversion_id}] processed NEF -> {out_nef.name}')
         else:
@@ -1560,7 +1617,8 @@ def _run_pdf_report(token: str, conversion_id: int, run_number: int, workspace_b
         print(f'[{conversion_id}] PDF report: no NMR data report to render ({report_path})')
     else:
         prov_path = work_d / 'provenance.json'
-        prov_path.write_text(json.dumps(provenance), encoding='utf-8')
+        with _create_file(prov_path) as fh:
+            fh.write(json.dumps(provenance))
         out_pdf = out_dir / f'C_{conversion_id}_report.pdf'
         pdf_work = work_d / 'pdf'
         # Sections 10 / 11: the warning groups the summary page asks the user to
@@ -1570,24 +1628,22 @@ def _run_pdf_report(token: str, conversion_id: int, run_number: int, workspace_b
         warn_args = []
         try:
             report = json.loads(Path(report_path).read_text(encoding='utf-8'))
-            warnings = acknowledgeable_warnings(out_dir / f'C_{conversion_id}_model.cif', report)
+            model_cif = out_dir / f'C_{conversion_id}_model.cif'
+            warnings = acknowledgeable_warnings(model_cif if _is_result(model_cif) else None, report)
             warn_path = work_d / 'warnings.json'
-            warn_path.write_text(json.dumps(warnings), encoding='utf-8')
+            with _create_file(warn_path) as fh:
+                fh.write(json.dumps(warnings))
             warn_args = ['--warnings', str(warn_path)]
         except Exception as exc:  # noqa: BLE001
             print(f'[{conversion_id}] PDF report: warnings not collected ({exc})')
         try:
-            cmd = [
-                'docker', 'run', '--rm',
-                '-u', f'{os.getuid()}:{os.getgid()}',
-                '-v', f'{os.environ["WORKSPACE_VOL_DIR"]}:{WORKSPACE_BASE_PATH}',
-                PDF_REPORT_IMAGE,
-                '--report', str(report_path), '--out', str(out_pdf),
-                '--provenance', str(prov_path), '--work-dir', str(pdf_work),
-                *warn_args,
-            ]
-            with open(stdout_log, 'w') as fh:
-                proc = subprocess.run(cmd, stdout=fh, stderr=subprocess.STDOUT, text=True, timeout=1800)
+            with _create_file(stdout_log) as fh:
+                proc = _run_in_sandbox(
+                    conversion_id, run_number, workspace_base, PDF_REPORT_IMAGE,
+                    ['--report', str(report_path), '--out', str(out_pdf),
+                     '--provenance', str(prov_path), '--work-dir', str(pdf_work), *warn_args],
+                    timeout=1800, stdout=fh, stderr=subprocess.STDOUT, text=True,
+                )
             if proc.returncode != 0:
                 tail = stdout_log.read_text(errors='ignore')[-400:].strip() if stdout_log.exists() else ''
                 print(f'[{conversion_id}] PDF report FAILED (exit {proc.returncode}): {tail}')

@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { TitleCasePipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { TableModule } from 'primeng/table';
 import { ButtonModule } from 'primeng/button';
@@ -29,6 +30,9 @@ export class Sessions {
   scope = signal<string>('own');
   loading = signal(true);
   error = signal<string | null>(null);
+  /** Conversion ID whose workspace zip is being fetched (annotator only). */
+  downloadingId = signal<number | null>(null);
+  downloadError = signal<string | null>(null);
   /** Rows per page; the paginator only appears once the list exceeds one page. */
   readonly pageSize = 25;
   paginate = computed(() => this.rows().length > this.pageSize);
@@ -78,6 +82,25 @@ export class Sessions {
     if (!token) return;
     this.pageService.tokenValidation.set(null);
     this.router.navigate(['/info'], { queryParams: { token } });
+  }
+
+  /** Annotator: download the whole workspace of a row as <cid>_WHOLE.zip. */
+  downloadWorkspace(row: SessionRow): void {
+    const cid = row.conversion_id;
+    if (cid === null || this.downloadingId() !== null) return;
+    this.downloadingId.set(cid);
+    this.downloadError.set(null);
+    this.auth.downloadWorkspace(cid).subscribe({
+      next: () => this.downloadingId.set(null),
+      error: (err: HttpErrorResponse) => {
+        this.downloadingId.set(null);
+        this.downloadError.set(
+          err.status === 404
+            ? `Workspace not available for C_${cid}.`
+            : `Could not download the workspace of C_${cid}.`,
+        );
+      },
+    });
   }
 
   /** Leave the session held in memory and start a fresh one. Nothing is deleted —
