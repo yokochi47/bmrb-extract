@@ -33,6 +33,7 @@ import smtplib
 import subprocess
 import sys
 import traceback
+import uuid
 from datetime import datetime, timedelta
 from email.message import EmailMessage
 from pathlib import Path
@@ -151,7 +152,8 @@ def _rsync(remote_src: str, local_dst: str) -> None:
     rsync's "some files vanished / partial" codes (23/24)."""
     os.makedirs(local_dst, exist_ok=True)
     argv = [
-        'rsync', '-a', '--timeout=600', '-e', _ssh_cmd_str(),
+        # Never recreate the peer's symlinks or special files here.
+        'rsync', '-a', '--no-links', '--no-devices', '--no-specials', '--timeout=600', '-e', _ssh_cmd_str(),
         f'{PEER_SSH_USER}@{PEER_HOST}:{remote_src}', local_dst,
     ]
     proc = subprocess.run(argv, capture_output=True, text=True, timeout=1800)
@@ -235,6 +237,15 @@ def _session_values(row, peer):
     }
 
 
+def _local_upload_path(row):
+    """Where _rsync() put this upload. Built locally rather than taken from the
+    peer: DELETE /api/upload removes, and a run copies, whatever this names."""
+    name = os.path.basename(row['stored_path'] or '')
+    if name in ('', '.', '..'):
+        raise ValueError('peer upload row has no usable file name')
+    return os.path.join(ARCHIVE_BASE_PATH, str(uuid.UUID(row['token'])), name)
+
+
 def _upload_values(row):
     return {
         'token': _s(row['token']), 'ordinal': _i(row['ordinal']),
@@ -243,7 +254,7 @@ def _upload_values(row):
         # through this site's upload validation. Coerce the name to a safe path
         # component: process_session builds input/ paths from it.
         'original_name': sanitize_upload_name(_s(row['original_name'])),
-        'stored_path': _s(row['stored_path']),
+        'stored_path': _local_upload_path(row),
         'file_size': _i(row['file_size']), 'checksum': _s(row['checksum']),
         'file_type': _s(row['file_type']), 'selected': _b(row['selected']),
         'source': _s(row['source']), 'uploaded_at': _ts(row['uploaded_at']),
@@ -308,6 +319,10 @@ async def run_exchange() -> dict:
             cid = srow['conversion_id']
             label = f'C_{cid}'
             try:
+                # Both become local directory names below: accept nothing but a
+                # canonical UUID and a plain positive integer.
+                if token != str(uuid.UUID(token)) or not (cid.isascii() and cid.isdigit()):
+                    raise ValueError('peer sent a malformed token or conversion_id')
                 # 1a. Mirror files first, so no imported row points at a missing file.
                 _rsync(f'{PEER_ARCHIVE_DIR}/{token}/', os.path.join(ARCHIVE_BASE_PATH, token))
                 _rsync(f'{PEER_WORKSPACE_DIR}/{cid}/', os.path.join(WORKSPACE_BASE_PATH, cid))

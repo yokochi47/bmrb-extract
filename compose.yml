@@ -87,8 +87,12 @@ services:
       redis:
         condition: service_healthy
     command: prefect server start --no-services
+    # Loopback only, like postgres. This API can run arbitrary commands on the
+    # worker, which holds the Docker socket, so reaching it means root on the
+    # host. Services use the internal network. For the UI from elsewhere, tunnel:
+    # ssh -L 4200:127.0.0.1:4200 <host>
     ports:
-      - "4200:4200"
+      - "127.0.0.1:4200:4200"
     networks:
       - internal
     volumes:
@@ -121,7 +125,9 @@ services:
     restart: on-failure
     env_file: .env
     working_dir: /flows
-    command: prefect worker start --pool "local-pool" --type "process"
+    # --limit: anonymous users start conversions, and each may use up to
+    # MAXIT_MEMORY_LIMIT, so cap how many flow runs execute at once.
+    command: prefect worker start --pool "local-pool" --type "process" --limit ${MAX_CONCURRENT_RUNS:-4}
     depends_on:
       prefect-services:
         condition: service_started

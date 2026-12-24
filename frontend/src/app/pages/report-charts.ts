@@ -7,6 +7,17 @@
  * browser/DOM) dependencies so it stays importable from a plain Node runtime.
  */
 
+/** Escape a value for the HTML string a tooltip `formatter` returns. ECharts
+ * assigns that string to innerHTML itself, so Angular's sanitizer never sees it,
+ * while names and labels come from uploaded files. Every custom formatter must
+ * pass anything it did not write literally through this. */
+export function escapeHtml(value: unknown): string {
+  return String(value ?? '').replace(
+    /[&<>"']/g,
+    (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch] as string,
+  );
+}
+
 /* ------------------------------------------------------------------ types --- */
 
 /** One cluster of the coordinate ensemble (cluster_id === -1 → single-model). */
@@ -313,7 +324,7 @@ export function pcaChartOption(
         trigger: 'item',
         formatter: (p: { seriesName?: string; value?: number[] }) => {
           const v = p.value ?? [];
-          return `${p.seriesName} · Model ${v[2]}<br/>PC1: ${(+v[0]).toFixed(3)}, PC2: ${(+v[1]).toFixed(3)}`;
+          return `${escapeHtml(p.seriesName)} · Model ${escapeHtml(v[2])}<br/>PC1: ${(+v[0]).toFixed(3)}, PC2: ${(+v[1]).toFixed(3)}`;
         },
       },
       legend: { orient: 'vertical', right: 8, top: 'middle', type: 'plain', data: names },
@@ -489,10 +500,10 @@ export function violationEnsembleStackChart(
       formatter: (
         params: { axisValue?: string; seriesName?: string; marker?: string; value?: number }[],
       ) => {
-        const header = `${params[0]?.axisValue ?? ''}% of the ensemble`;
+        const header = `${escapeHtml(params[0]?.axisValue)}% of the ensemble`;
         const lines = params
           .filter((p) => p.value)
-          .map((p) => `${p.marker ?? ''}${p.seriesName}: ${p.value}`);
+          .map((p) => `${p.marker ?? ''}${escapeHtml(p.seriesName)}: ${escapeHtml(p.value)}`);
         return [header, ...lines].join('<br/>');
       },
     },
@@ -564,10 +575,10 @@ export function stackedValueHistogram(
         params: { axisValue?: string; seriesName?: string; marker?: string; value?: number }[],
       ) => {
         const lo = Number(params[0]?.axisValue ?? 0);
-        const header = `[${lo.toFixed(decimals)}, ${(lo + step).toFixed(decimals)}) ${unit}`;
+        const header = `[${lo.toFixed(decimals)}, ${(lo + step).toFixed(decimals)}) ${escapeHtml(unit)}`;
         const lines = params
           .filter((p) => p.value)
-          .map((p) => `${p.marker ?? ''}${p.seriesName}: ${p.value}`);
+          .map((p) => `${p.marker ?? ''}${escapeHtml(p.seriesName)}: ${escapeHtml(p.value)}`);
         return [header, ...lines].join('<br/>');
       },
     },
@@ -657,7 +668,7 @@ export function distViolationChart(rows: ViolationSummaryRow[]): object | null {
     tooltip: {
       trigger: 'item',
       formatter: (p: { dataIndex: number; seriesName?: string; value?: number | null }) =>
-        `${fullLabels[p.dataIndex]} — ${p.seriesName}<br/>${p.value ?? 0}`,
+        `${escapeHtml(fullLabels[p.dataIndex])} — ${escapeHtml(p.seriesName)}<br/>${escapeHtml(p.value ?? 0)}`,
     },
     legend: {
       orient: 'vertical',
@@ -711,7 +722,7 @@ export function rdcViolationChart(rows: ViolationSummaryRow[]): object | null {
     tooltip: {
       trigger: 'item',
       formatter: (p: { name?: string; seriesName?: string; value?: number | null }) =>
-        `${p.name} — ${p.seriesName}<br/>${p.value ?? 0}`,
+        `${escapeHtml(p.name)} — ${escapeHtml(p.seriesName)}<br/>${escapeHtml(p.value ?? 0)}`,
     },
     legend: {
       orient: 'vertical',
@@ -765,7 +776,7 @@ export function dihedViolationChart(rows: ViolationSummaryRow[]): object | null 
     tooltip: {
       trigger: 'item',
       formatter: (p: { name?: string; seriesName?: string; value?: number | null }) =>
-        `${p.name} — ${p.seriesName}<br/>${p.value ?? 0}`,
+        `${escapeHtml(p.name)} — ${escapeHtml(p.seriesName)}<br/>${escapeHtml(p.value ?? 0)}`,
     },
     legend: {
       orient: 'vertical',
@@ -852,7 +863,7 @@ export function modelViolationChartOption(
           value?: number | (string | number)[];
         }[],
       ) => {
-        const header = `Model ${params[0]?.axisValue ?? ''}`;
+        const header = `Model ${escapeHtml(params[0]?.axisValue)}`;
         const lines = params
           .filter((p) => p.seriesName !== 'Mean ± SD')
           .map((p) => {
@@ -863,7 +874,7 @@ export function modelViolationChartOption(
               p.seriesName === 'Median'
                 ? `<svg width="10" height="10" style="display:inline-block;vertical-align:middle;margin-right:5px"><path d="${MEDIAN_PATH}" fill="${MARK_COLOR}" transform="rotate(45 5 5)"/></svg>`
                 : (p.marker ?? '');
-            return `${marker}${p.seriesName}: ${v ?? ''}`;
+            return `${marker}${escapeHtml(p.seriesName)}: ${escapeHtml(v)}`;
           });
         return [header, ...lines].join('<br/>');
       },
@@ -1047,7 +1058,7 @@ export function rdcCorrelationChartOption(
         data?: { name?: string | number; value?: number[] };
       }) =>
         p.data?.value
-          ? `${p.data.name} ${p.seriesName}<br/>Obs.: ${p.data.value[0]} Hz<br/>Calc.: ${p.data.value[1]} Hz`
+          ? `${escapeHtml(p.data.name)} ${escapeHtml(p.seriesName)}<br/>Obs.: ${escapeHtml(p.data.value[0])} Hz<br/>Calc.: ${escapeHtml(p.data.value[1])} Hz`
           : '',
     },
     // RDC-vector-type legend (plus the violation overlay) on the right, sized to

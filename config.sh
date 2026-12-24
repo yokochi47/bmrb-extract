@@ -330,6 +330,12 @@ if [[ -z "${AUTH_SECRET}" ]] ; then
 
 fi
 
+if [[ -z "${PREFECT_API_AUTH_STRING}" ]] ; then
+
+  PREFECT_API_AUTH_STRING="admin:$(python3 -c "import secrets; print(secrets.token_urlsafe(32))")"
+
+fi
+
 # Gunicorn auto-reloads on source change in development (the backend source is
 # volume-mounted), so edits take effect without restarting the container; empty
 # in production. Gunicorn applies this natively via the GUNICORN_CMD_ARGS env var.
@@ -384,6 +390,12 @@ POSTGRES_DATA_VOL_LABEL=pg_data_${SERVICE_LEVEL}
 POSTGRES_DATA_VOL_DIR=/var/lib/pg_data_${SERVICE_LEVEL}
 export SERVICE_DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST}:5432/${POSTGRES_SERVICE_DB}
 PREFECT_API_DATABASE_CONNECTION_URL=postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST}:5432/${POSTGRES_PREFECT_DB}
+
+# Prefect API credentials: the server requires them, every client sends them.
+# Never leave either one empty: Prefect reads that as "authentication on, blank
+# password" and rejects its own clients.
+PREFECT_SERVER_API_AUTH_STRING=${PREFECT_API_AUTH_STRING}
+PREFECT_API_AUTH_STRING=${PREFECT_API_AUTH_STRING}
 
 # GitHub Container Repository
 MAXIT_CCD_SELF_RUNNER_TOKEN=${MAXIT_CCD_SELF_RUNNER_TOKEN}
