@@ -39,7 +39,7 @@ Reported and fixed by Jon Wedell. Affects 1.0.0 and earlier; upgrading is strong
 ### Frontend (1.0.0 -> 1.1.0)
 
 - **Terms and Conditions** (updated December 24th, 2026) state when a NEF file is provided
-  (Section 9). The download page's note on a missing NEF file links there. (`106b55c0`)
+  (Section 9). The download page's note on a missing NEF file links there. (`106b55c0`, #142)
 - The upload page's notice on CYANA restraint files lists more of the standard file extensions.
   (`c1e8dd59`, `6b55ac6e`, #124)
 - New service logo, also used in the PDF report (`63a675bf`), and shown slightly larger in the top
