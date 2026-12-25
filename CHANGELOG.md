@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.1.1 (changes since 1.1.0)
+
+Range: `5ccf101e` .. `30a99e2b`, plus this version bump and changelog.
+
+### npm build packages
+
+- Packages flagged by Dependabot are updated: `tar`, `minimatch`, `glob`, `domutils` and `css-what`
+  in the frontend, and `esbuild` in `pdf/`. They are used only at build time, and the frontend
+  build output is unchanged by the update. (`30a99e2b`)
+- Angular 21 still requires the vulnerable versions, so `frontend/package.json` replaces them with
+  npm `overrides`. Remove these when moving to Angular 22. `tar` 8 does not work with the archive
+  extraction in `pacote` and `node-gyp`, so check that override first if `ng add` or `ng update`
+  fails. (`30a99e2b`)
+
+### Frontend (1.1.0 -> 1.1.1)
+
+- **Terms and Conditions** (updated December 25th, 2026) link to the wwPDB policies and the
+  recommendations of the wwPDB NMR Validation Task Force, mention the NEF Working Group, and state
+  that the generated report must not be used for journal peer review. (`5ccf101e`, `952c29cc`)
+- Updated service logo, also used in the PDF report, and shown slightly larger in the top bar.
+  (`835cdb20`)
+
+### To do at each production site
+
+1. Run `./reload_wfe.sh` to put frontend 1.1.1 live.
+2. Run `./pdf/build.sh` to rebuild the PDF-report image with the new logo and `esbuild`.
+
+There is no backend, flow, configuration or schema change.
+
 ## 1.1.0 (changes since 1.0.0)
 
 Range: `db9ddaac`..`63a675bf`, plus this version bump and changelog.
